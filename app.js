@@ -7,8 +7,9 @@
   'use strict';
   const BP = window.BLUEPRINT;
   const CFG = window.APP_CONFIG || {};
-  const LIVE = Boolean(CFG.supabaseUrl && CFG.supabaseKey);
   const Q = new URLSearchParams(location.search);
+  // ?demo=1 : הצגה בלי הרשמה. כתובות לדוגמה שנשמרות רק בדפדפן הזה, בלי ענן
+  const LIVE = !Q.has('demo') && Boolean(CFG.supabaseUrl && CFG.supabaseKey);
   const PREVIEW = Q.has('preview');
   const STORE_KEY = 'lazy-app:' + BP.id;
   const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
@@ -623,7 +624,8 @@
       ${isForgot ? '' : `<div class="f"><label for="l-pass">סיסמה</label><input id="l-pass" type="password" required minlength="${isUp ? 8 : 1}" dir="ltr" autocomplete="${isUp ? 'new-password' : 'current-password'}"></div>`}
       <button class="btn btn--primary" type="submit">${isUp ? 'הרשמה' : isForgot ? 'שלחו לי קישור' : 'כניסה'}</button>
       <p class="muted" data-login-note></p>
-      <p class="muted">${isUp || isForgot ? '<a href="#" data-login-mode="in">חזרה לכניסה</a>' : '<a href="#" data-login-mode="up">הרשמה חד פעמית</a> · <a href="#" data-login-mode="forgot">שכחתי סיסמה</a>'}</p></form></div>`;
+      <p class="muted">${isUp || isForgot ? '<a href="#" data-login-mode="in">חזרה לכניסה</a>' : '<a href="#" data-login-mode="up">הרשמה חד פעמית</a> · <a href="#" data-login-mode="forgot">שכחתי סיסמה</a>'}</p>
+      ${isUp || isForgot ? '' : '<a class="btn" href="?demo=1" style="text-align:center;display:block;margin-top:8px">נסו בלי להירשם (הדגמה)</a>'}</form></div>`;
     root.querySelectorAll("[data-login-mode]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); renderLogin(a.dataset.loginMode); }));
     root.querySelector('[data-login]').addEventListener('submit', async e => {
       e.preventDefault();
