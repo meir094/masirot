@@ -610,19 +610,54 @@
   function loadScript(src) {
     return new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = reject; document.head.append(s); });
   }
-  function renderLogin() {
+  // כניסה עם מייל וסיסמה: כניסה, הרשמה חד פעמית, ושכחתי סיסמה
+  function renderLogin(mode = 'in') {
+    const isUp = mode === 'up', isForgot = mode === 'forgot';
+    const title = isUp ? 'הרשמה חד פעמית' : isForgot ? 'איפוס סיסמה' : 'כניסה';
+    const hint = isUp ? 'בוחרים סיסמה (לפחות 8 תווים). נשלח מייל אישור, ואחריו נכנסים בכל פעם עם המייל והסיסמה.'
+      : isForgot ? 'נשלח למייל קישור לבחירת סיסמה חדשה.' : 'נכנסים עם המייל והסיסמה.';
     root.innerHTML = `<div class="login"><form class="card" data-login>
-      <h1>${esc(BP.name)}</h1><p class="muted">נשלח לך קישור כניסה למייל. אין צורך בסיסמה.</p>
+      <h1>${esc(BP.name)}</h1><h2 style="font-size:18px;margin:4px 0">${title}</h2><p class="muted">${hint}</p>
       <div class="f"><label for="l-email">המייל שלך</label><input id="l-email" type="email" required dir="ltr" autocomplete="email"></div>
-      <button class="btn btn--primary" type="submit">שלחו לי קישור</button><p class="muted" data-login-note></p></form></div>`;
+      ${isForgot ? '' : `<div class="f"><label for="l-pass">סיסמה</label><input id="l-pass" type="password" required minlength="${isUp ? 8 : 1}" dir="ltr" autocomplete="${isUp ? 'new-password' : 'current-password'}"></div>`}
+      <button class="btn btn--primary" type="submit">${isUp ? 'הרשמה' : isForgot ? 'שלחו לי קישור' : 'כניסה'}</button>
+      <p class="muted" data-login-note></p>
+      <p class="muted">${isUp || isForgot ? '<a href="#" data-mode="in">חזרה לכניסה</a>' : '<a href="#" data-mode="up">הרשמה חד פעמית</a> · <a href="#" data-mode="forgot">שכחתי סיסמה</a>'}</p></form></div>`;
+    root.querySelectorAll('[data-mode]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); renderLogin(a.dataset.mode); }));
     root.querySelector('[data-login]').addEventListener('submit', async e => {
       e.preventDefault();
       const email = root.querySelector('#l-email').value.trim();
+      const pass = root.querySelector('#l-pass')?.value || '';
       const note = root.querySelector('[data-login-note]');
-      note.textContent = 'שולח...';
-      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split('#')[0] } });
-      note.textContent = error ? 'לא הצלחנו לשלוח. בדקו את המייל ונסו שוב.' : 'שלחנו קישור. פתחו את המייל ולחצו עליו.';
-    }, { once: true });
+      const back = location.href.split('#')[0];
+      note.textContent = 'רגע...';
+      if (isForgot) {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: back });
+        note.textContent = error ? 'לא הצלחנו לשלוח. בדקו את המייל ונסו שוב.' : 'שלחנו קישור. פתחו את המייל ולחצו עליו.';
+      } else if (isUp) {
+        const { data, error } = await sb.auth.signUp({ email, password: pass, options: { emailRedirectTo: back } });
+        if (error) note.textContent = error.message.includes('Password') ? 'הסיסמה חלשה מדי. נסו סיסמה ארוכה יותר.' : 'ההרשמה לא הצליחה. נסו שוב.';
+        else if (data.session) location.reload();
+        else note.textContent = 'שלחנו מייל אישור. לוחצים עליו, ואז חוזרים לכאן ונכנסים. אם כבר נרשמתם בעבר, השתמשו ב"שכחתי סיסמה".';
+      } else {
+        const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+        if (error) note.textContent = 'המייל או הסיסמה לא נכונים. אם עוד אין סיסמה, לחצו "שכחתי סיסמה".';
+        else location.reload();
+      }
+    });
+  }
+  function renderNewPassword() {
+    root.innerHTML = `<div class="login"><form class="card" data-newpass>
+      <h1>${esc(BP.name)}</h1><h2 style="font-size:18px;margin:4px 0">בחירת סיסמה</h2><p class="muted">בוחרים סיסמה חדשה (לפחות 8 תווים).</p>
+      <div class="f"><label for="l-new">סיסמה חדשה</label><input id="l-new" type="password" required minlength="8" dir="ltr" autocomplete="new-password"></div>
+      <button class="btn btn--primary" type="submit">שמירה והמשך</button><p class="muted" data-login-note></p></form></div>`;
+    root.querySelector('[data-newpass]').addEventListener('submit', async e => {
+      e.preventDefault();
+      const note = root.querySelector('[data-login-note]');
+      const { error } = await sb.auth.updateUser({ password: root.querySelector('#l-new').value });
+      if (error) { note.textContent = 'לא הצלחנו לשמור. נסו סיסמה אחרת.'; return; }
+      location.href = location.href.split('#')[0];
+    });
   }
   async function loadLive() {
     let { data: mem } = await sb.from('members').select('role, workspace:workspaces(id, name, settings)').limit(1);
@@ -652,9 +687,11 @@
     applyTheme();
     root.innerHTML = '<div class="login"><p class="muted">טוען...</p></div>';
     try {
+      const recovering = /type=recovery/.test(location.hash);
       await loadScript(SUPABASE_JS);
       sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
       ({ data: { session } } = await sb.auth.getSession());
+      if (recovering) { renderNewPassword(); return; }
       if (!session) { renderLogin(); sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && s) location.reload(); }); return; }
       await loadLive();
       applyTheme();
