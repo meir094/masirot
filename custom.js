@@ -1,0 +1,400 @@
+// מסכים מיוחדים של "מסירות": מסלול על מפה, קליטת כתובות וזיכרון בניינים.
+(function () {
+  const L_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+  const L_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+  const KEY = 'masirot:route';
+  const h = () => window.LazyApp.helpers;
+  const esc = s => h().esc(s);
+
+  const st = document.createElement('style');
+  st.textContent = `
+        .mpin{display:grid;place-items:center;min-width:34px;height:34px;padding:0 6px;border-radius:999px;background:var(--accent,#FFB800);color:#111;font-weight:900;font-size:15px;border:3px solid #111;box-shadow:0 2px 6px rgb(0 0 0/.4);white-space:nowrap}
+        .mpin--lg{flex:none}.mpin--later{background:#9aa0a6}.mpin--ok{background:#22c55e}.mpin--end{background:#fff;font-size:12px}.mpin--fix{background:#ef4444;color:#fff;border-color:#fff}
+        #mmap{height:300px;border-radius:var(--radius-lg);overflow:hidden;margin:12px 0;direction:ltr;border:1px solid var(--line)}
+        .mstop{padding:14px;margin-top:12px;display:grid;gap:10px}.mstop--later{opacity:.85}.mstop--done{opacity:.75}
+        .mstop__head{display:flex;align-items:center;gap:12px}.mstop__main{flex:1;min-width:0;display:grid}.mstop__main b{font-size:18px}.mstop__main small{color:var(--muted);font-size:14px}
+        .mstop__move{display:flex;gap:6px}.mnote{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 22%,transparent);display:grid;gap:4px;font-size:15px}
+        .mnote--soft{background:var(--surface-2)}.mnote--warn{background:color-mix(in srgb,var(--c-red) 22%,transparent)}
+        .mact{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.mact .action{min-height:64px}.mact .action small{font-size:12px;font-weight:600;color:var(--muted)}
+        .mrow{margin-top:0}.mtools{display:flex;flex-wrap:wrap;gap:8px}.mbld{display:grid;gap:10px}
+        .mplace{display:flex;gap:8px;align-items:center}.mplace input{flex:1;min-width:0}
+        .mbar{display:flex;gap:8px;overflow-x:auto;padding:4px 0}.mfix{position:sticky;top:0;z-index:20;padding:12px;margin:8px 0;display:grid;gap:8px;border:2px solid var(--c-red)}
+        .mimp{padding:12px;margin-top:10px;display:grid;gap:8px}.mimp.bad{border-color:var(--c-red)}.mrw{display:flex;gap:8px;align-items:center}.mrw input:not([type=checkbox]){flex:1;min-width:0;width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--line);border-radius:var(--radius);background:var(--surface-2);font-size:17px}.mrw input[type=checkbox]{width:26px;height:26px;flex:none;accent-color:var(--accent)}.mplace input,.mbld input,.mbld textarea{min-height:48px;padding:10px 14px;border:1.5px solid var(--line);border-radius:var(--radius);background:var(--surface-2);font-size:17px;width:100%}
+  `;
+  document.head.append(st);
+
+  // ---------- עזרים ----------
+  const digits = s => String(s || '').replace(/\D/g, '');
+  const intl = s => { let d = digits(s); if (d.startsWith('972')) return d; if (d.startsWith('0')) d = d.slice(1); return '972' + d; };
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const norm = s => String(s || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim();
+  const bKey = (address, city) => norm(address) + '|' + norm(city);
+  const phoneOk = p => /^0(5\d|7\d|[2-4689])\d{7}$/.test(digits(p));
+  const fmtPhone = p => { const d = digits(p); return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3)}` : d.length === 9 ? `${d.slice(0, 2)}-${d.slice(2)}` : p; };
+  const isDone = r => r.status === 'בוצע';
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  let state = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
+  state = { start: null, end: null, order: [], tab: 'todo', ...state };
+  const saveState = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ריק */ } };
+  let busy = '';        // הודעת התקדמות בזמן חישוב
+  let fixing = null;    // מזהה מסירה שמיקומה מתוקן עכשיו
+  let map = null, layer = null, fixMarker = null;
+  let importDraft = null;
+
+  const buildings = () => h().rows.buildings || [];
+  const deliveries = () => h().rows.deliveries || [];
+  const buildingOf = r => buildings().find(b => bKey(b.address, b.city) === bKey(r.address, r.city));
+  const coordsOf = r => {
+    const b = buildingOf(r);
+    if (b && b.lat !== '' && b.lat != null && b.lng !== '' && b.lng != null) return { lat: +b.lat, lng: +b.lng, fixed: true };
+    if (r.lat != null && r.lat !== '' && r.lng != null && r.lng !== '') return { lat: +r.lat, lng: +r.lng };
+    return null;
+  };
+
+  // ---------- מיקום לפי כתובת (Nominatim, חינם, בקשה בשנייה) ----------
+  let lastGeo = 0;
+  async function geocode(q) {
+    const wait = lastGeo + 1100 - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastGeo = Date.now();
+    try {
+      const res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=il&accept-language=he&q=' + encodeURIComponent(q));
+      const j = await res.json();
+      return j[0] ? { lat: +j[0].lat, lng: +j[0].lon } : null;
+    } catch { return null; }
+  }
+
+  // ---------- סידור מסלול: הכי קרוב ואז שיפור ----------
+  const dist = (a, b) => {
+    const R = 6371, rad = x => x * Math.PI / 180;
+    const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(s));
+  };
+  function planOrder(start, stops, end) {
+    // stops: [{id, lat, lng}]
+    const pts = [start, ...stops];
+    const n = pts.length;
+    const used = new Set([0]);
+    let path = [0];
+    while (path.length < n) {
+      const last = pts[path[path.length - 1]];
+      let best = -1, bd = Infinity;
+      for (let i = 1; i < n; i++) if (!used.has(i)) { const d = dist(last, pts[i]); if (d < bd) { bd = d; best = i; } }
+      used.add(best); path.push(best);
+    }
+    if (end) pts.push(end), path.push(n);
+    const d = (i, j) => dist(pts[path[i]], pts[path[j]]);
+    let improved = true, guard = 0;
+    while (improved && guard++ < 60) {
+      improved = false;
+      for (let i = 1; i < path.length - 2; i++) {
+        for (let j = i + 1; j < path.length - 1; j++) {
+          if (d(i - 1, j) + d(i, j + 1) < d(i - 1, i) + d(j, j + 1) - 1e-9) {
+            path = [...path.slice(0, i), ...path.slice(i, j + 1).reverse(), ...path.slice(j + 1)];
+            improved = true;
+          }
+        }
+      }
+    }
+    return path.filter(i => i >= 1 && i <= stops.length).map(i => stops[i - 1].id);
+  }
+
+  // ---------- סדר התצוגה ----------
+  function pending() {
+    const list = deliveries().filter(r => !isDone(r) && r.status !== 'לא נמסר');
+    const idx = id => { const i = state.order.indexOf(id); return i < 0 ? 1e6 : i; };
+    return list.map((r, i) => ({ r, i })).sort((a, b) => (idx(a.r.id) - idx(b.r.id)) || (a.i - b.i)).map(x => x.r);
+  }
+
+  // ---------- מפה ----------
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      if (!document.querySelector('link[data-leaflet]')) {
+        const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = L_CSS; l.dataset.leaflet = '1'; document.head.append(l);
+      }
+      const s = document.createElement('script'); s.src = L_JS; s.onload = resolve; s.onerror = reject; document.head.append(s);
+    });
+  }
+  const pin = (n, cls) => window.L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: `<div class="mpin ${cls || ''}">${n}</div>` });
+
+  async function drawMap() {
+    const el = document.getElementById('mmap');
+    if (!el) return;
+    try { await loadLeaflet(); } catch { el.innerHTML = '<div class="empty"><b>המפה לא נטענה</b>בדקו חיבור לאינטרנט.</div>'; return; }
+    const el2 = document.getElementById('mmap');
+    if (!el2) return;
+    if (map) { map.remove(); map = null; }
+    map = window.L.map(el2, { zoomControl: true }).setView([32.33, 34.86], 13, { animate: false });
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+    layer = window.L.layerGroup().addTo(map);
+    const pts = [];
+    if (state.start && state.start.lat) { pts.push([state.start.lat, state.start.lng]); window.L.marker(pts[0], { icon: pin('התחלה', 'mpin--end') }).addTo(layer); }
+    const list = pending();
+    const line = state.start && state.start.lat ? [[state.start.lat, state.start.lng]] : [];
+    list.forEach((r, i) => {
+      const c = coordsOf(r);
+      if (!c) return;
+      pts.push([c.lat, c.lng]); line.push([c.lat, c.lng]);
+      if (fixing === r.id) return;
+      window.L.marker([c.lat, c.lng], { icon: pin(i + 1, r.status === 'לחזור אחר כך' ? 'mpin--later' : '') })
+        .on('click', () => { const card = document.querySelector(`[data-stop="${r.id}"]`); if (card) card.scrollIntoView({ block: 'center', behavior: 'smooth' }); })
+        .addTo(layer);
+    });
+    if (state.end && state.end.lat) { pts.push([state.end.lat, state.end.lng]); line.push([state.end.lat, state.end.lng]); window.L.marker([state.end.lat, state.end.lng], { icon: pin('סוף', 'mpin--end') }).addTo(layer); }
+    if (line.length > 1) window.L.polyline(line, { color: '#FFB800', weight: 4, opacity: .85 }).addTo(layer);
+    if (fixing) {
+      const r = deliveries().find(x => x.id === fixing);
+      const c = r && coordsOf(r);
+      const at = c ? [c.lat, c.lng] : (pts[0] || [32.33, 34.86]);
+      fixMarker = window.L.marker(at, { draggable: true, icon: pin('◎', 'mpin--fix') }).addTo(map);
+      map.setView(at, 18, { animate: false });
+    } else if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16, animate: false });
+  }
+
+  // ---------- מסך המסלול ----------
+  const BTN = 'btn btn--sm';
+  function stopCard(r, i) {
+    const b = buildingOf(r);
+    const c = coordsOf(r);
+    const waze = c ? `https://waze.com/ul?ll=${c.lat},${c.lng}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(r.address + ' ' + r.city)}&navigate=yes`;
+    const later = r.status === 'לחזור אחר כך';
+    return `<div class="card mstop ${later ? 'mstop--later' : ''}" data-stop="${esc(r.id)}">
+      <div class="mstop__head"><span class="mpin mpin--lg ${later ? 'mpin--later' : ''}">${i + 1}</span>
+        <div class="mstop__main"><b>${esc(r.address)}${r.apt ? ' · דירה ' + esc(r.apt) : ''}</b><small>${esc(r.city)}${r.name ? ' · ' + esc(r.name) : ''}${later ? ' · לחזור אחר כך' : ''}</small></div>
+        <div class="mstop__move"><button class="chip-btn" data-m="up" data-id="${esc(r.id)}" aria-label="למעלה">▲</button><button class="chip-btn" data-m="down" data-id="${esc(r.id)}" aria-label="למטה">▼</button></div></div>
+      ${b && (b.code || b.notes) ? `<div class="mnote">${b.code ? `<b>קוד כניסה: <span class="ltr">${esc(b.code)}</span></b>` : ''}${b.notes ? `<span>${esc(b.notes)}</span>` : ''}</div>` : ''}
+      ${r.notes ? `<div class="mnote mnote--soft">${esc(r.notes)}</div>` : ''}
+      ${!c ? `<div class="mnote mnote--warn">המיקום עוד לא נמצא. לחצו "סדר מסלול" או "תקן מיקום".</div>` : ''}
+      <div class="mact">
+        ${r.phone ? `<a class="action" href="tel:+${intl(r.phone)}">${h().icon('phone')}חיוג<small class="ltr">${esc(fmtPhone(r.phone))}</small></a>
+        <a class="action action--wa" href="https://wa.me/${intl(r.phone)}" target="_blank" rel="noopener">${h().icon('chat')}וואטסאפ</a>` : ''}
+        <a class="action" href="${waze}" target="_blank" rel="noopener">${h().icon('map')}Waze</a>
+      </div>
+      <div class="btn-row mrow">
+        <button class="btn btn--primary" data-m="done" data-id="${esc(r.id)}">${h().icon('check')}בוצע</button>
+        <button class="btn btn--ghost" data-m="${later ? 'todo' : 'later'}" data-id="${esc(r.id)}">${later ? 'להחזיר ללביצוע' : 'לחזור אחר כך'}</button>
+      </div>
+      <div class="mtools"><button class="chip-btn" data-m="fix" data-id="${esc(r.id)}">${h().icon('map')}תקן מיקום</button>
+        <button class="chip-btn" data-m="bld" data-id="${esc(r.id)}">${h().icon('home')}קוד והערה לבניין</button>
+        <a class="chip-btn" href="#/t/deliveries/${esc(r.id)}/edit">${h().icon('edit')}עריכה</a></div>
+      <div class="mbld" data-bld="${esc(r.id)}" hidden>
+        <div class="f"><label>קוד כניסה לבניין</label><input data-m-input="code" data-id="${esc(r.id)}" dir="ltr" value="${esc(b ? b.code : '')}" placeholder="למשל 1234#"></div>
+        <div class="f"><label>הערה לבניין (תופיע תמיד)</label><textarea data-m-input="notes" data-id="${esc(r.id)}" rows="2" placeholder="למשל: אין אינטרקום, לדפוק בדלת">${esc(b ? b.notes : '')}</textarea></div>
+      </div>
+    </div>`;
+  }
+
+  function doneCard(r) {
+    return `<div class="card mstop mstop--done"><div class="mstop__head"><span class="mpin mpin--lg mpin--ok">✓</span>
+      <div class="mstop__main"><b>${esc(r.address)}${r.apt ? ' · דירה ' + esc(r.apt) : ''}</b><small>${esc(r.city)}${r.name ? ' · ' + esc(r.name) : ''}${r.day ? ' · ' + esc(String(r.day).slice(0, 10)) : ''}</small></div>
+      <button class="chip-btn" data-m="todo" data-id="${esc(r.id)}">להחזיר</button></div></div>`;
+  }
+
+  function placeCard(kind, label) {
+    const p = state[kind];
+    return `<div class="f"><label>${label}</label>
+      <div class="mplace"><input data-m-input="${kind}" value="${esc(p ? p.text : '')}" placeholder="כתובת, למשל הרצל 1 נתניה"><button class="chip-btn" data-m="gps-${kind}">${h().icon('map')}המיקום שלי</button></div>
+      ${p && p.lat ? '<small class="muted">נקבע ✓</small>' : '<small class="muted">לא נקבע</small>'}</div>`;
+  }
+
+  window.LazyApp.view('route', () => {
+    const all = deliveries();
+    const todo = pending();
+    const done = all.filter(isDone).sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+    const doneToday = done.filter(r => String(r.day).slice(0, 10) === today()).length;
+    setTimeout(() => { if (state.tab === 'todo') drawMap(); else if (map) { map.remove(); map = null; } }, 0);
+    return `${h().top('המסלול של היום', `נותרו ${todo.length} · בוצעו היום ${doneToday}`)}
+      <div class="mbar"><button class="chip-btn ${state.tab === 'todo' ? 'on' : ''}" data-m="tab" data-v="todo">לביצוע <em>${todo.length}</em></button>
+        <button class="chip-btn ${state.tab === 'done' ? 'on' : ''}" data-m="tab" data-v="done">בוצעו <em>${done.length}</em></button></div>
+      ${state.tab === 'done' ? (done.length ? done.map(doneCard).join('') : '<div class="empty"><b>עוד לא בוצע כלום</b>מה שתסמן "בוצע" יעבור לכאן.</div>') : `
+      ${fixing ? `<div class="card mfix"><b>גוררים את הסיכה האדומה למקום הנכון</b><small>המיקום יישמר לבניין הזה לתמיד.</small>
+        <div class="btn-row" style="margin:0"><button class="btn btn--primary" data-m="fix-save">שמירת מיקום</button><button class="btn btn--ghost" data-m="fix-cancel">ביטול</button></div></div>` : ''}
+      <div id="mmap"></div>
+      <details class="card set"><summary><b>נקודת התחלה וסיום</b></summary>
+        ${placeCard('start', 'התחלה')}${placeCard('end', 'סיום (אפשר להשאיר ריק)')}
+      </details>
+      <div class="btn-row"><button class="btn btn--primary" data-m="plan" ${busy ? 'disabled' : ''}>${h().icon('map')}${busy || 'סדר מסלול'}</button></div>
+      ${todo.length ? todo.map(stopCard).join('') + `<div class="btn-row"><button class="btn btn--ghost" data-m="endday">סיים יום (${todo.length} שנשארו יסומנו "לא נמסר")</button></div>` : `<div class="empty"><b>אין כתובות לביצוע</b>שלח לי צילום של הדפים, או הוסף ידנית בלשונית "קליטה".<div class="btn-row"><a class="btn btn--primary" href="#/x/import">קליטת כתובות</a></div></div>`}`}
+      <div style="height:90px"></div>`;
+  });
+
+  // ---------- מסך הקליטה ----------
+  function parseLines(text, defCity) {
+    return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+      const p = line.split(/[|;\t]/).map(x => x.trim());
+      const row = { address: p[0] || '', city: p[1] || defCity, name: p[2] || '', phone: p[3] || '', apt: (p[4] || '').replace(/^דירה\s*/, ''), notes: p[5] || '' };
+      return row;
+    });
+  }
+  const dupOf = r => deliveries().some(x => !isDone(x) && bKey(x.address, x.city) === bKey(r.address, r.city) && String(x.apt || '') === String(r.apt || '') && norm(x.name) === norm(r.name));
+
+  window.LazyApp.view('import', () => {
+    const d = importDraft;
+    return `${h().top('קליטת כתובות', 'מדביקים את הרשימה, בודקים, ומאשרים')}
+      ${!d ? `<section class="card set">
+        <p class="muted">כל שורה היא מסירה אחת, והשדות מופרדים ב־ | לפי הסדר:<br><b>כתובת | עיר | שם | טלפון | דירה | הערה</b><br>רק הכתובת חובה. את הרשימה אני מכין לך מהצילומים.</p>
+        <div class="f"><label for="m-city">עיר ברירת מחדל</label><input id="m-city" value="נתניה"></div>
+        <div class="f"><label for="m-text">הרשימה</label><textarea id="m-text" rows="8" placeholder="הרצל 12 | נתניה | דנה לוי | 050-1234567 | 4"></textarea></div>
+        <button class="btn btn--primary" data-m="parse">${h().icon('check')}בדיקת הרשימה</button></section>`
+      : `<p class="muted" style="margin:12px 0">בדקו במיוחד את הטלפונים. מה שמסומן באדום נראה לא תקין.</p>
+        ${d.map((r, i) => {
+          const bad = r.phone && !phoneOk(r.phone);
+          const dup = dupOf(r);
+          return `<div class="card mimp ${bad ? 'bad' : ''}" data-imp="${i}">
+            <label class="mrw"><input type="checkbox" data-imp-on ${dup ? '' : 'checked'}><b>${esc(r.address)}</b></label>
+            <div class="mrw"><input data-imp-f="address" value="${esc(r.address)}" placeholder="כתובת"><input data-imp-f="apt" value="${esc(r.apt)}" placeholder="דירה" style="max-width:90px"></div>
+            <div class="mrw"><input data-imp-f="city" value="${esc(r.city)}" placeholder="עיר"><input data-imp-f="name" value="${esc(r.name)}" placeholder="שם"></div>
+            <div class="mrw"><input data-imp-f="phone" dir="ltr" inputmode="tel" value="${esc(r.phone)}" placeholder="טלפון"></div>
+            ${bad ? '<small style="color:var(--c-red);font-weight:700">הטלפון לא נראה תקין, בדקו מול הדף.</small>' : ''}
+            ${dup ? '<small style="color:var(--c-yellow);font-weight:700">כבר קיימת מסירה כזו, לכן היא לא מסומנת.</small>' : ''}
+          </div>`;
+        }).join('')}
+        <div class="btn-row"><button class="btn btn--primary" data-m="import-ok">הוספה לרשימת היום</button><button class="btn btn--ghost" data-m="import-back">חזרה</button></div>`}
+      <div style="height:90px"></div>`;
+  });
+
+  // ---------- פעולות ----------
+  async function setPlace(kind, text) {
+    if (!text.trim()) { state[kind] = null; saveState(); return; }
+    busy = 'מחפש כתובת...'; h().render();
+    const g = await geocode(text + ', ישראל');
+    busy = '';
+    state[kind] = { text, ...(g || {}) };
+    saveState(); h().render();
+    h().toast(g ? 'נקבע' : 'לא מצאתי את הכתובת. נסו לכתוב אותה אחרת.');
+  }
+
+  async function plan() {
+    if (!state.start || !state.start.lat) { h().toast('קודם קובעים נקודת התחלה (בחלון "נקודת התחלה וסיום")'); document.querySelector('details.set')?.setAttribute('open', ''); return; }
+    const list = pending();
+    let n = 0;
+    for (const r of list) {
+      if (coordsOf(r)) continue;
+      n++;
+      busy = `מחפש מיקום ${n}...`; h().render();
+      const g = await geocode(`${r.address}, ${r.city}, ישראל`);
+      if (g) await h().save('deliveries', { ...r, lat: g.lat, lng: g.lng });
+    }
+    busy = '';
+    const pts = pending().map(r => ({ r, c: coordsOf(r) })).filter(x => x.c).map(x => ({ id: x.r.id, ...x.c }));
+    const order = planOrder(state.start, pts, state.end && state.end.lat ? state.end : null);
+    state.order = order;
+    saveState(); h().render();
+    const missing = pending().length - pts.length;
+    h().toast(missing ? `סודר. ${missing} כתובות בלי מיקום, אפשר לתקן ידנית.` : 'המסלול סודר');
+  }
+
+  async function setStatus(id, status) {
+    const r = deliveries().find(x => x.id === id);
+    if (!r) return;
+    const prev = r.status, prevDay = r.day;
+    await h().save('deliveries', { ...r, status, day: status === 'בוצע' ? today() : r.day });
+    h().render();
+    h().toast(status === 'בוצע' ? 'סומן כבוצע' : status === 'לביצוע' ? 'הוחזר ללביצוע' : 'יחזור אחר כך', async () => { await h().save('deliveries', { ...r, status: prev, day: prevDay }); h().render(); });
+  }
+
+  async function endDay() {
+    const left = pending();
+    if (!left.length) return;
+    if (!confirm(`לסיים את היום? ${left.length} כתובות שלא נמסרו יסומנו "לא נמסר" ויורדו מהרשימה. אפשר לבטל מיד אחרי.`)) return;
+    const prev = left.map(r => ({ ...r }));
+    for (const r of left) await h().save('deliveries', { ...r, status: 'לא נמסר' });
+    state.order = []; saveState(); h().render();
+    h().toast(`היום הסתיים. ${left.length} סומנו "לא נמסר"`, async () => { for (const r of prev) await h().save('deliveries', r); h().render(); });
+  }
+
+  async function ensureBuilding(r) {
+    let b = buildingOf(r);
+    if (!b) b = await h().save('buildings', { address: r.address, city: r.city });
+    return b;
+  }
+
+  async function saveFix() {
+    const r = deliveries().find(x => x.id === fixing);
+    if (!r || !fixMarker) return;
+    const { lat, lng } = fixMarker.getLatLng();
+    const b = await ensureBuilding(r);
+    await h().save('buildings', { ...b, lat, lng });
+    for (const x of deliveries().filter(x => bKey(x.address, x.city) === bKey(r.address, r.city))) await h().save('deliveries', { ...x, lat, lng });
+    fixing = null; fixMarker = null; h().render(); h().toast('המיקום נשמר לבניין הזה');
+  }
+
+  function move(id, dir) {
+    const ids = pending().map(r => r.id);
+    const i = ids.indexOf(id), j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    state.order = ids; saveState(); h().render();
+  }
+
+  async function importOk() {
+    const rows = [...document.querySelectorAll('[data-imp]')].filter(c => c.querySelector('[data-imp-on]').checked).map(c => {
+      const g = k => (c.querySelector(`[data-imp-f="${k}"]`)?.value || '').trim();
+      return { address: g('address'), city: g('city'), name: g('name'), phone: g('phone'), apt: g('apt') };
+    }).filter(r => r.address);
+    const orig = importDraft;
+    let n = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const o = orig.find(x => norm(x.address) === norm(r.address)) || {};
+      await h().save('deliveries', { ...r, notes: o.notes || '', status: 'לביצוע', day: today() });
+      n++;
+    }
+    importDraft = null;
+    location.hash = '#/x/route';
+    h().render();
+    setTimeout(() => h().toast(`נוספו ${n} מסירות`), 50);
+  }
+
+  document.addEventListener('click', async e => {
+    const el = e.target.closest('[data-m]');
+    if (!el) return;
+    const a = el.dataset.m, id = el.dataset.id;
+    try {
+      if (a === 'tab') { state.tab = el.dataset.v; saveState(); h().render(); }
+      else if (a === 'plan') await plan();
+      else if (a === 'endday') await endDay();
+      else if (a === 'done') await setStatus(id, 'בוצע');
+      else if (a === 'later') await setStatus(id, 'לחזור אחר כך');
+      else if (a === 'todo') await setStatus(id, 'לביצוע');
+      else if (a === 'up') move(id, -1);
+      else if (a === 'down') move(id, 1);
+      else if (a === 'fix') { fixing = id; h().render(); document.getElementById('mmap')?.scrollIntoView({ block: 'center' }); }
+      else if (a === 'fix-cancel') { fixing = null; fixMarker = null; h().render(); }
+      else if (a === 'fix-save') await saveFix();
+      else if (a === 'bld') { const box = document.querySelector(`[data-bld="${id}"]`); if (box) box.hidden = !box.hidden; }
+      else if (a === 'gps-start' || a === 'gps-end') {
+        const kind = a.slice(4);
+        navigator.geolocation.getCurrentPosition(pos => { state[kind] = { text: 'המיקום שלי', lat: pos.coords.latitude, lng: pos.coords.longitude }; saveState(); h().render(); h().toast('נקבע לפי המיקום שלך'); }, () => h().toast('לא הצלחתי לקבל מיקום. בדקו שהמיקום מופעל.'));
+      }
+      else if (a === 'parse') {
+        const text = document.getElementById('m-text').value;
+        const city = document.getElementById('m-city').value.trim() || 'נתניה';
+        const rows = parseLines(text, city);
+        if (!rows.length) { h().toast('הרשימה ריקה'); return; }
+        importDraft = rows; h().render();
+      }
+      else if (a === 'import-back') { importDraft = null; h().render(); }
+      else if (a === 'import-ok') await importOk();
+    } catch (err) { h().toast(err.message || 'משהו השתבש'); }
+  });
+
+  document.addEventListener('change', async e => {
+    const el = e.target.closest('[data-m-input]');
+    if (!el) return;
+    const k = el.dataset.mInput;
+    try {
+      if (k === 'start' || k === 'end') await setPlace(k, el.value);
+      else if (k === 'code' || k === 'notes') {
+        const r = deliveries().find(x => x.id === el.dataset.id);
+        if (!r) return;
+        const b = await ensureBuilding(r);
+        await h().save('buildings', { ...b, [k]: el.value.trim() });
+        h().toast('נשמר לבניין');
+      }
+    } catch (err) { h().toast(err.message || 'השמירה נכשלה'); }
+  });
+})();
