@@ -165,7 +165,7 @@
     return `<div class="card mstop ${later ? 'mstop--later' : ''}" data-stop="${esc(r.id)}">
       <div class="mstop__head"><span class="mpin mpin--lg ${later ? 'mpin--later' : ''}">${i + 1}</span>
         <div class="mstop__main"><b>${esc(r.address)}${r.apt ? ' · דירה ' + esc(r.apt) : ''}</b><small>${esc(r.city)}${r.name ? ' · ' + esc(r.name) : ''}${later ? ' · לחזור אחר כך' : ''}</small></div>
-        <div class="mstop__move"><button class="chip-btn" data-m="up" data-id="${esc(r.id)}" aria-label="למעלה">▲</button><button class="chip-btn" data-m="down" data-id="${esc(r.id)}" aria-label="למטה">▼</button></div></div>
+        <div class="mstop__move"><button class="chip-btn" data-m="up" data-id="${esc(r.id)}" aria-label="למעלה">▲</button><button class="chip-btn" data-m="down" data-id="${esc(r.id)}" aria-label="למטה">▼</button><button class="chip-btn" data-m="moveto" data-id="${esc(r.id)}" aria-label="העבר למקום מספר">⇅ מקום</button></div></div>
       ${b && (b.code || b.notes) ? `<div class="mnote">${b.code ? `<b>קוד כניסה: <span class="ltr">${esc(b.code)}</span></b>` : ''}${b.notes ? `<span>${esc(b.notes)}</span>` : ''}</div>` : ''}
       ${r.notes ? `<div class="mnote mnote--soft">${esc(r.notes)}</div>` : ''}
       ${!c ? `<div class="mnote mnote--warn">המיקום עוד לא נמצא. לחצו "סדר מסלול" או "תקן מיקום".</div>` : ''}
@@ -336,6 +336,19 @@
     state.order = ids; saveState(); h().render();
   }
 
+  function moveTo(id) {
+    const ids = pending().map(r => r.id);
+    const i = ids.indexOf(id);
+    if (i < 0) return;
+    const v = prompt('להעביר למקום מספר? (1 עד ' + ids.length + ')', String(i + 1));
+    if (v === null) return;
+    const n = parseInt(String(v).replace(/[^0-9]/g, ''), 10);
+    if (!n || n < 1 || n > ids.length) { h().toast('מספר לא תקין'); return; }
+    ids.splice(i, 1); ids.splice(n - 1, 0, id);
+    state.order = ids; saveState(); h().render();
+    setTimeout(() => document.querySelector(`[data-stop="${id}"]`)?.scrollIntoView({ block: 'center' }), 50);
+  }
+
   async function importOk() {
     const rows = [...document.querySelectorAll('[data-imp]')].filter(c => c.querySelector('[data-imp-on]').checked).map(c => {
       const g = k => (c.querySelector(`[data-imp-f="${k}"]`)?.value || '').trim();
@@ -368,6 +381,7 @@
       else if (a === 'todo') await setStatus(id, 'לביצוע');
       else if (a === 'up') move(id, -1);
       else if (a === 'down') move(id, 1);
+      else if (a === 'moveto') moveTo(id);
       else if (a === 'fix') { fixing = id; h().render(); document.getElementById('mmap')?.scrollIntoView({ block: 'center' }); }
       else if (a === 'fix-cancel') { fixing = null; fixMarker = null; h().render(); }
       else if (a === 'fix-save') await saveFix();
