@@ -622,8 +622,8 @@
       ${isForgot ? '' : `<div class="f"><label for="l-pass">סיסמה</label><input id="l-pass" type="password" required minlength="${isUp ? 8 : 1}" dir="ltr" autocomplete="${isUp ? 'new-password' : 'current-password'}"></div>`}
       <button class="btn btn--primary" type="submit">${isUp ? 'הרשמה' : isForgot ? 'שלחו לי קישור' : 'כניסה'}</button>
       <p class="muted" data-login-note></p>
-      <p class="muted">${isUp || isForgot ? '<a href="#" data-mode="in">חזרה לכניסה</a>' : '<a href="#" data-mode="up">הרשמה חד פעמית</a> · <a href="#" data-mode="forgot">שכחתי סיסמה</a>'}</p></form></div>`;
-    root.querySelectorAll('[data-mode]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); renderLogin(a.dataset.mode); }));
+      <p class="muted">${isUp || isForgot ? '<a href="#" data-login-mode="in">חזרה לכניסה</a>' : '<a href="#" data-login-mode="up">הרשמה חד פעמית</a> · <a href="#" data-login-mode="forgot">שכחתי סיסמה</a>'}</p></form></div>`;
+    root.querySelectorAll("[data-login-mode]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); renderLogin(a.dataset.loginMode); }));
     root.querySelector('[data-login]').addEventListener('submit', async e => {
       e.preventDefault();
       const email = root.querySelector('#l-email').value.trim();
