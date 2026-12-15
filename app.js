@@ -359,6 +359,10 @@
     if (email) actions.push(`<a class="action" href="mailto:${esc(r[email.id])}">${icon('mail')}מייל</a>`);
     actions.push(`<a class="action" href="#/t/${t.id}/${esc(r.id)}/edit">${icon('edit')}עריכה</a>`);
     const shown = t.fields.filter(f => f.id !== t.title && f.id !== (sf && sf.id) && r[f.id] !== '' && r[f.id] != null);
+    // זיכרון בניינים: קוד כניסה והערה של אותה כתובת (סדר המילים לא משנה)
+    const bk = (a, c) => String(a || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim().split(' ').sort().join(' ') + '|' + String(c || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim();
+    const bld = t.id === 'deliveries' ? (DB.rows.buildings || []).find(b => bk(b.address, b.city) === bk(r.address, r.city)) : null;
+    const bldHtml = bld && (bld.code || bld.notes) ? `<section class="card"><b>זיכרון הבניין</b>${bld.code ? `<p><b>קוד כניסה: <span class="ltr">${esc(bld.code)}</span></b></p>` : ''}${bld.notes ? `<p>${esc(bld.notes)}</p>` : ''}</section>` : '';
     const related = BP.tables.flatMap(ot => ot.fields.filter(f => f.type === 'relation' && f.table === t.id).map(f => ({ ot, f })));
     return `${topHtml(t.item, '', `#/t/${t.id}`)}
       <section class="card detail-hero">
@@ -367,6 +371,7 @@
         ${sf ? `<div class="statuses">${optList(sf).map(o => `<button style="--c:var(--c-${o.color || 'gray'})" class="${r[sf.id] === o.v ? 'on' : ''}" data-set-status="${esc(o.v)}" data-t="${t.id}" data-id="${esc(r.id)}">${esc(o.v)}</button>`).join('')}</div>` : ''}
       </section>
       <div class="actions">${actions.join('')}</div>
+      ${bldHtml}
       ${shown.length ? `<dl class="card fields">${shown.map(f => `<div><dt>${esc(f.label)}</dt><dd class="${f.type === 'longtext' ? 'long' : ''}">${f.type === 'photo' ? `<img src="${esc(r[f.id])}" alt="">` : f.type === 'phone' || f.type === 'email' || f.type === 'money' ? `<span class="ltr">${esc(display(t, f, r[f.id]))}</span>` : esc(display(t, f, r[f.id]))}</dd></div>`).join('')}</dl>` : ''}
       ${related.map(({ ot, f }) => { const rows = sortRows(ot, (DB.rows[ot.id] || []).filter(x => x[f.id] === r.id)); return `<section class="section"><div class="section__head"><h2>${esc(ot.label)} (${rows.length})</h2><a href="#/t/${ot.id}/new?${f.id}=${encodeURIComponent(r.id)}">+ ${esc(ot.item)}</a></div><div class="list">${rows.length ? rows.map(x => itemHtml(ot, x)).join('') : `<div class="empty">עוד אין ${esc(ot.label)} ל${esc(t.item)} הזה</div>`}</div></section>`; }).join('')}
       <div class="btn-row"><button class="btn btn--danger" data-delete="${t.id}" data-id="${esc(r.id)}">${icon('trash')}מחיקה</button></div>`;

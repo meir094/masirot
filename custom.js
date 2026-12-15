@@ -28,7 +28,8 @@
   const intl = s => { let d = digits(s); if (d.startsWith('972')) return d; if (d.startsWith('0')) d = d.slice(1); return '972' + d; };
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const norm = s => String(s || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim();
-  const bKey = (address, city) => norm(address) + '|' + norm(city);
+  // סדר המילים לא משנה: "עוזי חיטמן 5" ו"חיטמן עוזי 5" הם אותו בניין
+  const bKey = (address, city) => norm(address).split(' ').sort().join(' ') + '|' + norm(city);
   const phoneOk = p => /^0(5\d|7\d|[2-4689])\d{7}$/.test(digits(p));
   const fmtPhone = p => { const d = digits(p); return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3)}` : d.length === 9 ? `${d.slice(0, 2)}-${d.slice(2)}` : p; };
   const isDone = r => r.status === 'בוצע';
