@@ -260,7 +260,7 @@
     const hour = new Date().getHours();
     const hello = hour < 12 ? 'בוקר טוב' : hour < 17 ? 'צהריים טובים' : 'ערב טוב';
     const dash = BP.dashboard || {};
-    const kpis = (dash.kpis || []).slice(0, 4).map(k => `<div class="kpi"><b class="${k.sum ? 'ltr' : ''}">${esc(kpiValue(k))}</b><span>${esc(k.label)}</span></div>`).join('');
+    const kpis = (dash.kpis || []).slice(0, 5).map(k => `<div class="kpi"><b class="${k.sum ? 'ltr' : ''}">${esc(kpiValue(k))}</b><span>${esc(k.label)}</span></div>`).join('');
     const focusT = dash.focus ? T(dash.focus.table) : null;
     const focusRows = focusT ? filterWhere(DB.rows[focusT.id] || [], dash.focus.where).slice(0, 4) : [];
     const up = dash.upcoming ? T(dash.upcoming.table) : null;

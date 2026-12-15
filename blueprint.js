@@ -65,9 +65,10 @@ window.BLUEPRINT = {
   dashboard: {
     kpis: [
       { label: 'נותרו לביצוע', table: 'deliveries', count: { status: 'לביצוע' } },
-      { label: 'לחזור אחר כך', table: 'deliveries', count: { status: 'לחזור אחר כך' } },
       { label: 'בוצעו היום', table: 'deliveries', period: 'today', where: { status: 'בוצע' } },
-      { label: 'בוצעו החודש', table: 'deliveries', period: 'month', where: { status: 'בוצע' } }
+      { label: 'בוצעו החודש', table: 'deliveries', period: 'month', where: { status: 'בוצע' } },
+      { label: 'הכנסה היום', table: 'deliveries', period: 'today', where: { status: 'בוצע' }, sum: 'price' },
+      { label: 'הכנסה החודש', table: 'deliveries', period: 'month', where: { status: 'בוצע' }, sum: 'price' }
     ],
     focus: { table: 'deliveries', where: { status: 'לביצוע' }, label: 'מחכות למסירה' }
   },
@@ -76,7 +77,7 @@ window.BLUEPRINT = {
     { label: 'סידור מסלול אוטומטי בסדר הכי קצר', status: 'פעיל' },
     { label: 'קוד כניסה ומיקום מתוקן של בניין חוזרים לבד בכל כתובת חוזרת', status: 'פעיל' },
     { label: 'ייצוא לאקסל של המסירות והספירה', status: 'פעיל' },
-    { label: 'חישוב הכנסות לפי סכום למסירה (אחרי שיוחלט על הסכומים)', status: 'בהמשך' },
+    { label: 'חישוב הכנסות לפי סכום למסירה (הסכום נקבע בלשונית "קליטה")', status: 'פעיל' },
     { label: 'קריאה אוטומטית של הצילום בתוך האפליקציה', status: 'בהמשך' }
   ],
 

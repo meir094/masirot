@@ -207,6 +207,8 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .kpis:has(.kpi:nth-child(4)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kpis:has(.kpi:nth-child(4)) .kpi:not(:first-child) { padding: 14px 12px; }
 .kpis:has(.kpi:nth-child(4)) .kpi:not(:first-child) b { font-size: 28px; }
+.kpis:has(.kpi:nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kpis:has(.kpi:nth-child(5)) .kpi:not(:first-child) b { font-size: 26px; }
 [data-theme="playful-blocks"] .kpi:nth-child(1) { background: var(--tile-1); }
 [data-theme="playful-blocks"] .kpi:nth-child(2) { background: var(--tile-2); }
 [data-theme="playful-blocks"] .kpi:nth-child(3) { background: var(--tile-3); }

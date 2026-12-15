@@ -253,6 +253,10 @@
           </div>`;
         }).join('')}
         <div class="btn-row"><button class="btn btn--primary" data-m="import-ok">הוספה לרשימת היום</button><button class="btn btn--ghost" data-m="import-back">חזרה</button></div>`}
+      <section class="card set" style="margin-top:14px">
+        <div class="f"><label for="m-pay">סכום למסירה (₪)</label><input id="m-pay" data-m-input="pay" inputmode="decimal" dir="ltr" value="${state.pay || ''}" placeholder="למשל 25"></div>
+        <p class="muted">כל מסירה שתסומן "בוצע" תקבל את הסכום הזה, והוא יופיע בהכנסה היומית והחודשית בדף הבית. אפשר לתקן סכום לכל מסירה בנפרד.</p>
+        <button class="btn btn--ghost" data-m="pay-fill">${h().icon('check')}החלה על בוצעו שאין להן סכום</button></section>
       <div style="height:90px"></div>`;
   });
 
@@ -291,7 +295,8 @@
     const r = deliveries().find(x => x.id === id);
     if (!r) return;
     const prev = r.status, prevDay = r.day;
-    await h().save('deliveries', { ...r, status, day: status === 'בוצע' ? today() : r.day });
+    const price = status === 'בוצע' && (r.price === '' || r.price == null) && state.pay ? state.pay : r.price;
+    await h().save('deliveries', { ...r, status, price, day: status === 'בוצע' ? today() : r.day });
     h().render();
     h().toast(status === 'בוצע' ? 'סומן כבוצע' : status === 'לביצוע' ? 'הוחזר ללביצוע' : 'יחזור אחר כך', async () => { await h().save('deliveries', { ...r, status: prev, day: prevDay }); h().render(); });
   }
@@ -379,6 +384,15 @@
       }
       else if (a === 'import-back') { importDraft = null; h().render(); }
       else if (a === 'import-ok') await importOk();
+      else if (a === 'pay-fill') {
+        if (!state.pay) { h().toast('קודם כותבים סכום למסירה'); return; }
+        const rows = deliveries().filter(r => isDone(r) && (r.price === '' || r.price == null));
+        if (!rows.length) { h().toast('אין מסירות שבוצעו בלי סכום'); return; }
+        const prev = rows.map(r => ({ ...r }));
+        for (const r of rows) await h().save('deliveries', { ...r, price: state.pay });
+        h().render();
+        h().toast(`הסכום נוסף ל-${rows.length} מסירות`, async () => { for (const r of prev) await h().save('deliveries', r); h().render(); });
+      }
     } catch (err) { h().toast(err.message || 'משהו השתבש'); }
   });
 
@@ -388,6 +402,11 @@
     const k = el.dataset.mInput;
     try {
       if (k === 'start' || k === 'end') await setPlace(k, el.value);
+      else if (k === 'pay') {
+        const n = Number(String(el.value).replace(/[^\d.]/g, ''));
+        state.pay = n > 0 ? n : 0; saveState(); el.value = state.pay || '';
+        h().toast(state.pay ? `הסכום למסירה: ${state.pay} ₪` : 'הסכום נמחק');
+      }
       else if (k === 'code' || k === 'notes') {
         const r = deliveries().find(x => x.id === el.dataset.id);
         if (!r) return;
