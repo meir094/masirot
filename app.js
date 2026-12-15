@@ -303,7 +303,7 @@
     const sf = statusField(t);
     const q = (ui.search[t.id] || '').trim();
     const fv = ui.filter[t.id] || '';
-    const mode = ui.mode[t.id] || (t.board && document.documentElement.dataset.theme === 'bold-dark' ? 'board' : 'list');
+    const mode = ui.mode[t.id] || (t.board && document.documentElement.dataset.theme === 'bold-dark' && window.innerWidth >= 700 ? 'board' : 'list');
     let rows = all;
     if (q) rows = rows.filter(r => t.fields.some(f => String(display(t, f, r[f.id]) || '').includes(q)));
     const counts = sf ? Object.fromEntries(optList(sf).map(o => [o.v, rows.filter(r => r[sf.id] === o.v).length])) : {};
