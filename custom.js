@@ -13,7 +13,7 @@
         #mmap{height:300px;} #mmap.mmap--big{height:60vh;min-height:380px;} #mmap{border-radius:var(--radius-lg);overflow:hidden;margin:12px 0;direction:ltr;border:1px solid var(--line)}
         .mstop{padding:14px;margin-top:12px;display:grid;gap:10px}.mstop--later{opacity:.85}.mstop--done{opacity:.75}
         .mstop__head{display:flex;align-items:center;gap:12px}.mstop__main{flex:1;min-width:0;display:grid}.mstop__main b{font-size:18px}.mstop__main small{color:var(--muted);font-size:14px}
-        .mstop__move{display:flex;gap:6px}.mnote{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 22%,transparent);display:grid;gap:4px;font-size:15px}
+        .mstop{grid-template-columns:minmax(0,1fr)}.btn-row{flex-wrap:wrap}.mact .action{min-width:0}.mstop__move{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:150px}.mnote{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 22%,transparent);display:grid;gap:4px;font-size:15px}
         .mnote--soft{background:var(--surface-2)}.mnote--warn{background:color-mix(in srgb,var(--c-red) 22%,transparent)}
         .mact{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.mact .action{min-height:64px}.mact .action small{font-size:12px;font-weight:600;color:var(--muted)}
         .mrow{margin-top:0}.mtools{display:flex;flex-wrap:wrap;gap:8px}.mbld{display:grid;gap:10px}
@@ -180,7 +180,7 @@
     return `<div class="card mstop ${later ? 'mstop--later' : ''}" data-stop="${esc(r.id)}">
       <div class="mstop__head"><span class="mpin mpin--lg ${later ? 'mpin--later' : ''}">${i + 1}</span>
         <div class="mstop__main"><b>${esc(r.address)}${r.apt ? ' · דירה ' + esc(r.apt) : ''}</b><small>${esc(r.city)}${r.name ? ' · ' + esc(r.name) : ''}${later ? ' · לחזור אחר כך' : ''}</small></div>
-        <div class="mstop__move"><button class="chip-btn" data-m="up" data-id="${esc(r.id)}" aria-label="למעלה">▲</button><button class="chip-btn" data-m="down" data-id="${esc(r.id)}" aria-label="למטה">▼</button><button class="chip-btn" data-m="moveto" data-id="${esc(r.id)}" aria-label="העבר למקום מספר">⇅ מקום</button><button class="chip-btn" data-m="shot" data-id="${esc(r.id)}">צלם בניין</button></div></div>
+        <div class="mstop__move"><button class="chip-btn" data-m="up" data-id="${esc(r.id)}" aria-label="למעלה">▲</button><button class="chip-btn" data-m="down" data-id="${esc(r.id)}" aria-label="למטה">▼</button><button class="chip-btn" data-m="moveto" data-id="${esc(r.id)}" aria-label="העבר למקום מספר">⇅ מקום</button></div></div>
       ${b && (b.code || b.notes || b.neighbors) ? `<div class="mnote">${b.code ? `<b>קוד כניסה: <span class="ltr">${esc(b.code)}</span></b>` : ''}${b.neighbors ? `<span>שכנים: ${esc(b.neighbors)}</span>` : ''}${b.notes ? `<span>${esc(b.notes)}</span>` : ''}</div>` : ''}
       ${r.notes ? `<div class="mnote mnote--soft">${esc(r.notes)}</div>` : ''}
       ${!c ? `<div class="mnote mnote--warn">המיקום עוד לא נמצא. לחצו "סדר מסלול" או "תקן מיקום".</div>` : ''}
@@ -193,7 +193,7 @@
         <button class="btn btn--primary" data-m="done" data-id="${esc(r.id)}">${h().icon('check')}בוצע</button>
         <button class="btn btn--ghost" data-m="${later ? 'todo' : 'later'}" data-id="${esc(r.id)}">${later ? 'להחזיר ללביצוע' : 'לחזור אחר כך'}</button>
       </div>
-      <div class="mtools"><button class="chip-btn" data-m="fix" data-id="${esc(r.id)}">${h().icon('map')}תקן מיקום</button>
+      <div class="mtools"><button class="chip-btn" data-m="shot" data-id="${esc(r.id)}">צלם בניין</button><button class="chip-btn" data-m="fix" data-id="${esc(r.id)}">${h().icon('map')}תקן מיקום</button>
         <button class="chip-btn" data-m="bld" data-id="${esc(r.id)}">${h().icon('home')}קוד והערה לבניין</button>
         <a class="chip-btn" href="#/t/deliveries/${esc(r.id)}/edit">${h().icon('edit')}עריכה</a></div>
       <div class="mbld" data-bld="${esc(r.id)}" hidden>
@@ -235,7 +235,7 @@
       <details class="card set"><summary><b>נקודת התחלה וסיום</b></summary>
         ${placeCard('start', 'התחלה')}${placeCard('end', 'סיום (אפשר להשאיר ריק)')}
       </details>
-      ${manual ? '' : `<div class="btn-row"><button class="btn btn--primary" data-m="plan" ${busy ? 'disabled' : ''}>${h().icon('map')}${busy || 'סדר מסלול אוטומטי'}</button><button class="btn btn--ghost" data-m="man-start">${h().icon('map')}סדר ידני במפה</button><a class="btn btn--ghost" href="#/x/photos">צילומי בניינים</a></div>`}
+      ${manual ? '' : `<div class="btn-row" style="flex-wrap:wrap"><button class="btn btn--primary" data-m="plan" ${busy ? 'disabled' : ''}>${h().icon('map')}${busy || 'סדר מסלול אוטומטי'}</button><button class="btn btn--ghost" data-m="man-start">${h().icon('map')}סדר ידני במפה</button><a class="btn btn--ghost" href="#/x/photos">צילומי בניינים</a></div>`}
       ${todo.length ? todo.map(stopCard).join('') + `<div class="btn-row"><button class="btn btn--ghost" data-m="endday">סיים יום (${todo.length} שנשארו יסומנו "לא נמסר")</button></div>` : `<div class="empty"><b>אין כתובות לביצוע</b>שלח לי צילום של הדפים, או הוסף ידנית בלשונית "קליטה".<div class="btn-row"><a class="btn btn--primary" href="#/x/import">קליטת כתובות</a></div></div>`}`}
       <div style="height:90px"></div>`;
   });
