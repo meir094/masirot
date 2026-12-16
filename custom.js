@@ -16,7 +16,7 @@
         .mstop__move{display:flex;gap:6px}.mnote{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 22%,transparent);display:grid;gap:4px;font-size:15px}
         .mnote--soft{background:var(--surface-2)}.mnote--warn{background:color-mix(in srgb,var(--c-red) 22%,transparent)}
         .mact{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.mact .action{min-height:64px}.mact .action small{font-size:12px;font-weight:600;color:var(--muted)}
-        .mrow{margin-top:0}.mtools{display:flex;flex-wrap:wrap;gap:8px}.mbld{display:grid;gap:10px}
+        .mrow{margin-top:0}.mrow .btn{min-height:64px;font-size:19px}.mtools{display:flex;flex-wrap:wrap;gap:10px}.mtools .chip-btn,.mstop__move .chip-btn{height:50px;padding:0 18px;font-size:16px}.mstop__move{flex-wrap:wrap}.mstop .btn-row .btn{min-height:60px}.mbld{display:grid;gap:10px}
         .mplace{display:flex;gap:8px;align-items:center}.mplace input{flex:1;min-width:0}
         .mbar{display:flex;gap:8px;overflow-x:auto;padding:4px 0}.mfix{position:sticky;top:0;z-index:20;padding:12px;margin:8px 0;display:grid;gap:8px;border:2px solid var(--c-red)}
         .mimp{padding:12px;margin-top:10px;display:grid;gap:8px}.mimp.bad{border-color:var(--c-red)}.mrw{display:flex;gap:8px;align-items:center}.mrw input:not([type=checkbox]){flex:1;min-width:0;width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--line);border-radius:var(--radius);background:var(--surface-2);font-size:17px}.mrw input[type=checkbox]{width:26px;height:26px;flex:none;accent-color:var(--accent)}.mplace input,.mbld input,.mbld textarea{min-height:48px;padding:10px 14px;border:1.5px solid var(--line);border-radius:var(--radius);background:var(--surface-2);font-size:17px;width:100%}
@@ -237,7 +237,7 @@
       </details>
       ${manual ? '' : `<div class="btn-row"><button class="btn btn--primary" data-m="plan" ${busy ? 'disabled' : ''}>${h().icon('map')}${busy || 'סדר מסלול אוטומטי'}</button><button class="btn btn--ghost" data-m="man-start">${h().icon('map')}סדר ידני במפה</button><a class="btn btn--ghost" href="#/x/photos">צילומי בניינים</a></div>`}
       ${todo.length ? todo.map(stopCard).join('') + `<div class="btn-row"><button class="btn btn--ghost" data-m="endday">סיים יום (${todo.length} שנשארו יסומנו "לא נמסר")</button></div>` : `<div class="empty"><b>אין כתובות לביצוע</b>שלח לי צילום של הדפים, או הוסף ידנית בלשונית "קליטה".<div class="btn-row"><a class="btn btn--primary" href="#/x/import">קליטת כתובות</a></div></div>`}`}
-      <div style="height:90px"></div>`;
+      <div style="height:190px"></div>`;
   });
 
   // ---------- מסך הקליטה ----------
