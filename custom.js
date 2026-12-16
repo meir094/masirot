@@ -10,7 +10,7 @@
   st.textContent = `
         .mpin{display:grid;place-items:center;min-width:34px;height:34px;padding:0 6px;border-radius:999px;background:var(--accent,#FFB800);color:#111;font-weight:900;font-size:15px;border:3px solid #111;box-shadow:0 2px 6px rgb(0 0 0/.4);white-space:nowrap}
         .mpin--lg{flex:none}.mpin--later{background:#9aa0a6}.mpin--ok{background:#22c55e}.mpin--end{background:#fff;font-size:12px}.mpin--fix{background:#ef4444;color:#fff;border-color:#fff}
-        #mmap{height:300px;border-radius:var(--radius-lg);overflow:hidden;margin:12px 0;direction:ltr;border:1px solid var(--line)}
+        #mmap{height:300px;} #mmap.mmap--big{height:60vh;min-height:380px;} #mmap{border-radius:var(--radius-lg);overflow:hidden;margin:12px 0;direction:ltr;border:1px solid var(--line)}
         .mstop{padding:14px;margin-top:12px;display:grid;gap:10px}.mstop--later{opacity:.85}.mstop--done{opacity:.75}
         .mstop__head{display:flex;align-items:center;gap:12px}.mstop__main{flex:1;min-width:0;display:grid}.mstop__main b{font-size:18px}.mstop__main small{color:var(--muted);font-size:14px}
         .mstop__move{display:flex;gap:6px}.mnote{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 22%,transparent);display:grid;gap:4px;font-size:15px}
@@ -42,6 +42,7 @@
   let fixing = null;    // מזהה מסירה שמיקומה מתוקן עכשיו
   let map = null, layer = null, fixMarker = null;
   let importDraft = null;
+  let manual = false, manualSel = [], manualView = null; // סידור ידני במפה
 
   const buildings = () => h().rows.buildings || [];
   const deliveries = () => h().rows.deliveries || [];
@@ -129,6 +130,7 @@
     if (!el2) return;
     if (map) { map.remove(); map = null; }
     map = window.L.map(el2, { zoomControl: true }).setView([32.33, 34.86], 13, { animate: false });
+    map.on('moveend', () => { if (manual && map) manualView = { c: map.getCenter(), z: map.getZoom() }; });
     window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
     layer = window.L.layerGroup().addTo(map);
     const pts = [];
@@ -140,11 +142,23 @@
       if (!c) return;
       pts.push([c.lat, c.lng]); line.push([c.lat, c.lng]);
       if (fixing === r.id) return;
+      if (manual) {
+        const k = manualSel.indexOf(r.id);
+        window.L.marker([c.lat, c.lng], { icon: pin(k >= 0 ? k + 1 : '•', k >= 0 ? 'mpin--ok' : 'mpin--later') })
+          .on('click', () => { const j = manualSel.indexOf(r.id); if (j >= 0) manualSel.splice(j, 1); else manualSel.push(r.id); h().render(); })
+          .addTo(layer);
+        return;
+      }
       window.L.marker([c.lat, c.lng], { icon: pin(i + 1, r.status === 'לחזור אחר כך' ? 'mpin--later' : '') })
         .on('click', () => { const card = document.querySelector(`[data-stop="${r.id}"]`); if (card) card.scrollIntoView({ block: 'center', behavior: 'smooth' }); })
         .addTo(layer);
     });
     if (state.end && state.end.lat) { pts.push([state.end.lat, state.end.lng]); line.push([state.end.lat, state.end.lng]); window.L.marker([state.end.lat, state.end.lng], { icon: pin('סוף', 'mpin--end') }).addTo(layer); }
+    if (manual) {
+      line.length = 0;
+      if (state.start && state.start.lat) line.push([state.start.lat, state.start.lng]);
+      manualSel.forEach(id => { const r = deliveries().find(x => x.id === id), c = r && coordsOf(r); if (c) line.push([c.lat, c.lng]); });
+    }
     if (line.length > 1) window.L.polyline(line, { color: '#FFB800', weight: 4, opacity: .85 }).addTo(layer);
     if (fixing) {
       const r = deliveries().find(x => x.id === fixing);
@@ -152,7 +166,8 @@
       const at = c ? [c.lat, c.lng] : (pts[0] || [32.33, 34.86]);
       fixMarker = window.L.marker(at, { draggable: true, icon: pin('◎', 'mpin--fix') }).addTo(map);
       map.setView(at, 18, { animate: false });
-    } else if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16, animate: false });
+    } else if (manual && manualView) map.setView(manualView.c, manualView.z, { animate: false });
+    else if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16, animate: false });
   }
 
   // ---------- מסך המסלול ----------
@@ -214,11 +229,13 @@
       ${state.tab === 'done' ? (done.length ? done.map(doneCard).join('') : '<div class="empty"><b>עוד לא בוצע כלום</b>מה שתסמן "בוצע" יעבור לכאן.</div>') : `
       ${fixing ? `<div class="card mfix"><b>גוררים את הסיכה האדומה למקום הנכון</b><small>המיקום יישמר לבניין הזה לתמיד.</small>
         <div class="btn-row" style="margin:0"><button class="btn btn--primary" data-m="fix-save">שמירת מיקום</button><button class="btn btn--ghost" data-m="fix-cancel">ביטול</button></div></div>` : ''}
-      <div id="mmap"></div>
+      ${manual ? `<div class="card mfix"><b>סידור ידני: לוחצים על הנקודות במפה לפי הסדר</b><small>נבחרו ${manualSel.length} מתוך ${todo.length}. לחיצה על נקודה שכבר נבחרה מבטלת אותה. מה שלא נבחר יישאר בסוף לפי הסדר הקיים.</small>
+        <div class="btn-row" style="margin:0"><button class="btn btn--primary" data-m="man-done">סיום ושמירת הסדר</button><button class="btn btn--ghost" data-m="man-reset">איפוס</button><button class="btn btn--ghost" data-m="man-cancel">ביטול</button></div></div>` : ''}
+      <div id="mmap" class="${manual ? 'mmap--big' : ''}"></div>
       <details class="card set"><summary><b>נקודת התחלה וסיום</b></summary>
         ${placeCard('start', 'התחלה')}${placeCard('end', 'סיום (אפשר להשאיר ריק)')}
       </details>
-      <div class="btn-row"><button class="btn btn--primary" data-m="plan" ${busy ? 'disabled' : ''}>${h().icon('map')}${busy || 'סדר מסלול'}</button></div>
+      ${manual ? '' : `<div class="btn-row"><button class="btn btn--primary" data-m="plan" ${busy ? 'disabled' : ''}>${h().icon('map')}${busy || 'סדר מסלול אוטומטי'}</button><button class="btn btn--ghost" data-m="man-start">${h().icon('map')}סדר ידני במפה</button></div>`}
       ${todo.length ? todo.map(stopCard).join('') + `<div class="btn-row"><button class="btn btn--ghost" data-m="endday">סיים יום (${todo.length} שנשארו יסומנו "לא נמסר")</button></div>` : `<div class="empty"><b>אין כתובות לביצוע</b>שלח לי צילום של הדפים, או הוסף ידנית בלשונית "קליטה".<div class="btn-row"><a class="btn btn--primary" href="#/x/import">קליטת כתובות</a></div></div>`}`}
       <div style="height:90px"></div>`;
   });
@@ -376,6 +393,13 @@
     try {
       if (a === 'tab') { state.tab = el.dataset.v; saveState(); h().render(); }
       else if (a === 'plan') await plan();
+      else if (a === 'man-start') { manual = true; manualSel = []; manualView = null; h().render(); document.getElementById('mmap')?.scrollIntoView({ block: 'start' }); }
+      else if (a === 'man-reset') { manualSel = []; h().render(); }
+      else if (a === 'man-cancel') { manual = false; manualSel = []; manualView = null; h().render(); }
+      else if (a === 'man-done') {
+        if (manualSel.length) { const sel = manualSel.filter(i => pending().some(r => r.id === i)); state.order = [...sel, ...pending().map(r => r.id).filter(i => !sel.includes(i))]; saveState(); }
+        manual = false; manualSel = []; manualView = null; h().render(); h().toast('הסדר נשמר');
+      }
       else if (a === 'endday') await endDay();
       else if (a === 'done') await setStatus(id, 'בוצע');
       else if (a === 'later') await setStatus(id, 'לחזור אחר כך');
