@@ -42,7 +42,7 @@
   let fixing = null;    // מזהה מסירה שמיקומה מתוקן עכשיו
   let map = null, layer = null, fixMarker = null;
   let importDraft = null;
-  let manual = false, manualSel = [], manualView = null; // סידור ידני במפה
+  let manual = false, manualSel = [], manualView = null, manualLast = null; // סידור ידני במפה
 
   const buildings = () => h().rows.buildings || [];
   const deliveries = () => h().rows.deliveries || [];
@@ -145,7 +145,7 @@
       if (manual) {
         const k = manualSel.indexOf(r.id);
         window.L.marker([c.lat, c.lng], { icon: pin(k >= 0 ? k + 1 : '•', k >= 0 ? 'mpin--ok' : 'mpin--later') })
-          .on('click', () => { const j = manualSel.indexOf(r.id); if (j >= 0) manualSel.splice(j, 1); else manualSel.push(r.id); h().render(); })
+          .on('click', () => { const j = manualSel.indexOf(r.id); if (j >= 0) manualSel.splice(j, 1); else manualSel.push(r.id); manualLast = r.id; h().render(); })
           .addTo(layer);
         return;
       }
@@ -229,7 +229,7 @@
       ${state.tab === 'done' ? (done.length ? done.map(doneCard).join('') : '<div class="empty"><b>עוד לא בוצע כלום</b>מה שתסמן "בוצע" יעבור לכאן.</div>') : `
       ${fixing ? `<div class="card mfix"><b>גוררים את הסיכה האדומה למקום הנכון</b><small>המיקום יישמר לבניין הזה לתמיד.</small>
         <div class="btn-row" style="margin:0"><button class="btn btn--primary" data-m="fix-save">שמירת מיקום</button><button class="btn btn--ghost" data-m="fix-cancel">ביטול</button></div></div>` : ''}
-      ${manual ? `<div class="card mfix"><b>סידור ידני: לוחצים על הנקודות במפה לפי הסדר</b><small>נבחרו ${manualSel.length} מתוך ${todo.length}. לחיצה על נקודה שכבר נבחרה מבטלת אותה. מה שלא נבחר יישאר בסוף לפי הסדר הקיים.</small>
+      ${manual ? `<div class="card mfix"><b>סידור ידני: לוחצים על הנקודות במפה לפי הסדר</b>${manualLast && deliveries().find(x => x.id === manualLast) ? (() => { const L = deliveries().find(x => x.id === manualLast), k = manualSel.indexOf(manualLast); return `<div class="mnote"><b>${k >= 0 ? k + 1 + '. ' : 'בוטל: '}${esc(L.address)}${L.apt ? ' · דירה ' + esc(L.apt) : ''}</b><span>${esc(L.city || '')}${L.name ? ' · ' + esc(L.name) : ''}</span></div>`; })() : ''}<small>נבחרו ${manualSel.length} מתוך ${todo.length}. לחיצה על נקודה שכבר נבחרה מבטלת אותה. מה שלא נבחר יישאר בסוף לפי הסדר הקיים.</small>
         <div class="btn-row" style="margin:0"><button class="btn btn--primary" data-m="man-done">סיום ושמירת הסדר</button><button class="btn btn--ghost" data-m="man-reset">איפוס</button><button class="btn btn--ghost" data-m="man-cancel">ביטול</button></div></div>` : ''}
       <div id="mmap" class="${manual ? 'mmap--big' : ''}"></div>
       <details class="card set"><summary><b>נקודת התחלה וסיום</b></summary>
@@ -393,7 +393,7 @@
     try {
       if (a === 'tab') { state.tab = el.dataset.v; saveState(); h().render(); }
       else if (a === 'plan') await plan();
-      else if (a === 'man-start') { manual = true; manualSel = []; manualView = null; h().render(); document.getElementById('mmap')?.scrollIntoView({ block: 'start' }); }
+      else if (a === 'man-start') { manual = true; manualSel = []; manualView = null; manualLast = null; h().render(); document.getElementById('mmap')?.scrollIntoView({ block: 'start' }); }
       else if (a === 'man-reset') { manualSel = []; h().render(); }
       else if (a === 'man-cancel') { manual = false; manualSel = []; manualView = null; h().render(); }
       else if (a === 'man-done') {
