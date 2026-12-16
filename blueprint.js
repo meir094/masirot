@@ -45,6 +45,7 @@ window.BLUEPRINT = {
         { id: 'city', label: 'עיר', type: 'text', required: true },
         { id: 'code', label: 'קוד כניסה', type: 'text' },
         { id: 'notes', label: 'הערה (קומה, מעלית, איך נכנסים)', type: 'longtext' },
+        { id: 'neighbors', label: 'שמות משפחה של שכנים', type: 'text' },
         { id: 'lat', label: 'קו רוחב (נקבע מהמפה)', type: 'number' },
         { id: 'lng', label: 'קו אורך (נקבע מהמפה)', type: 'number' }
       ]

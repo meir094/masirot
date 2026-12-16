@@ -166,7 +166,7 @@
       <div class="mstop__head"><span class="mpin mpin--lg ${later ? 'mpin--later' : ''}">${i + 1}</span>
         <div class="mstop__main"><b>${esc(r.address)}${r.apt ? ' · דירה ' + esc(r.apt) : ''}</b><small>${esc(r.city)}${r.name ? ' · ' + esc(r.name) : ''}${later ? ' · לחזור אחר כך' : ''}</small></div>
         <div class="mstop__move"><button class="chip-btn" data-m="up" data-id="${esc(r.id)}" aria-label="למעלה">▲</button><button class="chip-btn" data-m="down" data-id="${esc(r.id)}" aria-label="למטה">▼</button><button class="chip-btn" data-m="moveto" data-id="${esc(r.id)}" aria-label="העבר למקום מספר">⇅ מקום</button></div></div>
-      ${b && (b.code || b.notes) ? `<div class="mnote">${b.code ? `<b>קוד כניסה: <span class="ltr">${esc(b.code)}</span></b>` : ''}${b.notes ? `<span>${esc(b.notes)}</span>` : ''}</div>` : ''}
+      ${b && (b.code || b.notes || b.neighbors) ? `<div class="mnote">${b.code ? `<b>קוד כניסה: <span class="ltr">${esc(b.code)}</span></b>` : ''}${b.neighbors ? `<span>שכנים: ${esc(b.neighbors)}</span>` : ''}${b.notes ? `<span>${esc(b.notes)}</span>` : ''}</div>` : ''}
       ${r.notes ? `<div class="mnote mnote--soft">${esc(r.notes)}</div>` : ''}
       ${!c ? `<div class="mnote mnote--warn">המיקום עוד לא נמצא. לחצו "סדר מסלול" או "תקן מיקום".</div>` : ''}
       <div class="mact">
@@ -184,6 +184,7 @@
       <div class="mbld" data-bld="${esc(r.id)}" hidden>
         <div class="f"><label>קוד כניסה לבניין</label><input data-m-input="code" data-id="${esc(r.id)}" dir="ltr" value="${esc(b ? b.code : '')}" placeholder="למשל 1234#"></div>
         <div class="f"><label>הערה לבניין (תופיע תמיד)</label><textarea data-m-input="notes" data-id="${esc(r.id)}" rows="2" placeholder="למשל: אין אינטרקום, לדפוק בדלת">${esc(b ? b.notes : '')}</textarea></div>
+        <div class="f"><label>שמות משפחה של שכנים בבניין</label><input data-m-input="neighbors" data-id="${esc(r.id)}" value="${esc(b ? b.neighbors || '' : '')}" placeholder="למשל: כהן, לוי, אברהם"></div>
       </div>
     </div>`;
   }
@@ -422,7 +423,7 @@
         state.pay = n > 0 ? n : 0; saveState(); el.value = state.pay || '';
         h().toast(state.pay ? `הסכום למסירה: ${state.pay} ₪` : 'הסכום נמחק');
       }
-      else if (k === 'code' || k === 'notes') {
+      else if (k === 'code' || k === 'notes' || k === 'neighbors') {
         const r = deliveries().find(x => x.id === el.dataset.id);
         if (!r) return;
         const b = await ensureBuilding(r);
