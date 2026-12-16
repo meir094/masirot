@@ -13,7 +13,7 @@
         #mmap{height:300px;} #mmap.mmap--big{height:60vh;min-height:380px;} #mmap{border-radius:var(--radius-lg);overflow:hidden;margin:12px 0;direction:ltr;border:1px solid var(--line)}
         .mstop{padding:14px;margin-top:12px;display:grid;gap:10px}.mstop--later{opacity:.85}.mstop--done{opacity:.75}
         .mstop__head{display:flex;align-items:center;gap:12px}.mstop__main{flex:1;min-width:0;display:grid}.mstop__main b{font-size:18px}.mstop__main small{color:var(--muted);font-size:14px}
-        .mstop{grid-template-columns:minmax(0,1fr)}html,body{overflow-x:hidden;max-width:100%}.app{max-width:100vw;overflow-x:hidden}.mstop *,.mimp *{min-width:0;overflow-wrap:anywhere}.mstop .mpin,.mstop .chip-btn,.mstop .btn{overflow-wrap:normal}.mstop__main{overflow-wrap:anywhere}.btn-row{flex-wrap:wrap}.mact .action{min-width:0}.mstop__move{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:150px}.mnote{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 22%,transparent);display:grid;gap:4px;font-size:15px}
+        .mstop{grid-template-columns:minmax(0,1fr)}.mplan{display:flex;gap:6px;flex-wrap:nowrap}.mplan .btn{flex:1 1 0;min-width:0;min-height:44px;height:44px;padding:0 6px;font-size:13px;gap:4px;white-space:nowrap}.mplan .btn svg{display:none}html,body{overflow-x:hidden;max-width:100%}.app{max-width:100vw;overflow-x:hidden}.mstop *,.mimp *{min-width:0;overflow-wrap:anywhere}.mstop .mpin,.mstop .chip-btn,.mstop .btn{overflow-wrap:normal}.mstop__main{overflow-wrap:anywhere}.btn-row{flex-wrap:wrap}.mact .action{min-width:0}.mstop__move{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:150px}.mnote{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 22%,transparent);display:grid;gap:4px;font-size:15px}
         .mnote--soft{background:var(--surface-2)}.mnote--warn{background:color-mix(in srgb,var(--c-red) 22%,transparent)}
         .mact{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.mact .action{min-height:64px}.mact .action small{font-size:12px;font-weight:600;color:var(--muted)}
         .mrow{margin-top:0}.mtools{display:flex;flex-wrap:wrap;gap:8px}.mbld{display:grid;gap:10px}
@@ -235,7 +235,7 @@
       <details class="card set"><summary><b>נקודת התחלה וסיום</b></summary>
         ${placeCard('start', 'התחלה')}${placeCard('end', 'סיום (אפשר להשאיר ריק)')}
       </details>
-      ${manual ? '' : `<div class="btn-row" style="flex-wrap:wrap"><button class="btn btn--primary" data-m="plan" ${busy ? 'disabled' : ''}>${h().icon('map')}${busy || 'סדר מסלול אוטומטי'}</button><button class="btn btn--ghost" data-m="man-start">${h().icon('map')}סדר ידני במפה</button><a class="btn btn--ghost" href="#/x/photos">צילומי בניינים</a></div>`}
+      ${manual ? '' : `<div class="btn-row mplan"><button class="btn btn--primary" data-m="plan" ${busy ? 'disabled' : ''}>${h().icon('map')}${busy || 'סדר אוטומטי'}</button><button class="btn btn--ghost" data-m="man-start">${h().icon('map')}סדר ידני במפה</button><a class="btn btn--ghost" href="#/x/photos">צילומי בניינים</a></div>`}
       ${todo.length ? todo.map(stopCard).join('') + `<div class="btn-row"><button class="btn btn--ghost" data-m="endday">סיים יום (${todo.length} שנשארו יסומנו "לא נמסר")</button></div>` : `<div class="empty"><b>אין כתובות לביצוע</b>שלח לי צילום של הדפים, או הוסף ידנית בלשונית "קליטה".<div class="btn-row"><a class="btn btn--primary" href="#/x/import">קליטת כתובות</a></div></div>`}`}
       <div style="height:90px"></div>`;
   });
