@@ -360,7 +360,7 @@
     actions.push(`<a class="action" href="#/t/${t.id}/${esc(r.id)}/edit">${icon('edit')}עריכה</a>`);
     const shown = t.fields.filter(f => f.id !== t.title && f.id !== (sf && sf.id) && r[f.id] !== '' && r[f.id] != null);
     // זיכרון בניינים: קוד כניסה והערה של אותה כתובת (סדר המילים לא משנה)
-    const bk = (a, c) => String(a || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim().split(' ').sort().join(' ') + '|' + String(c || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim();
+    const bk = (a, c) => String(a || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim().split(' ').filter(w => !['שדרות', 'שדרת', 'שד', 'רחוב', 'רח'].includes(w)).sort().join(' ') + '|' + String(c || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim();
     const bld = t.id === 'deliveries' ? (DB.rows.buildings || []).find(b => bk(b.address, b.city) === bk(r.address, r.city)) : null;
     const bldHtml = bld && (bld.code || bld.notes) ? `<section class="card">${bld.code ? `<p style="font-size:18px;margin:0"><b>קוד: <span class="ltr">${esc(bld.code)}</span></b></p>` : ''}${bld.notes ? `<p>${esc(bld.notes)}</p>` : ''}</section>` : '';
     const related = BP.tables.flatMap(ot => ot.fields.filter(f => f.type === 'relation' && f.table === t.id).map(f => ({ ot, f })));
