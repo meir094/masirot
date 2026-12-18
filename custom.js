@@ -69,6 +69,20 @@
     } catch { return null; }
   }
 
+  // מנסה כמה צורות כתיבה: עם ובלי "שדרות", עם ובלי אות אחרי המספר, ובלי מספר בית
+  async function geocodeAddr(address, city) {
+    const a = String(address || '').trim(), c = String(city || '').trim();
+    const noType = a.replace(/^(שדרות|שדרת|שד|רחוב|רח)\s+/, '');
+    const noLetter = s => s.replace(/(\d+)\s*[א-ת]$/, '$1');
+    const noNum = s => s.replace(/\s*\d+\s*[א-ת]?$/, '');
+    const tries = [...new Set([a, noType, noLetter(a), noLetter(noType), noNum(a), noNum(noType)].filter(Boolean))];
+    for (const t of tries) {
+      const g = await geocode(`${t}, ${c}`);
+      if (g) return g;
+    }
+    return null;
+  }
+
   // ---------- סידור מסלול: הכי קרוב ואז שיפור ----------
   const dist = (a, b) => {
     const R = 6371, rad = x => x * Math.PI / 180;
@@ -300,7 +314,7 @@
       if (coordsOf(r)) continue;
       n++;
       busy = `מחפש מיקום ${n}...`; h().render();
-      const g = await geocode(`${r.address}, ${r.city}, ישראל`);
+      const g = await geocodeAddr(r.address, r.city);
       if (g) await h().save('deliveries', { ...r, lat: g.lat, lng: g.lng });
     }
     busy = '';

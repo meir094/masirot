@@ -1,7 +1,7 @@
 // שומר את קבצי המערכת בטלפון, כדי שהיא תיפתח מהר גם עם קליטה חלשה.
 // הנתונים עצמם תמיד מגיעים מהענן.
 // גרסה 2: שומר גם את ספריית המפה ואת האריחים שכבר נצפו, כדי שהמפה תעבוד בלי קליטה.
-const CACHE = 'lazy-app-v20';
+const CACHE = 'lazy-app-v21';
 const MAPS = 'masirot-maps-v1';
 const MAX_TILES = 800;
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'blueprint.js', 'config.js', 'custom.js', 'photos.js', 'icon.svg', 'manifest.webmanifest'];
