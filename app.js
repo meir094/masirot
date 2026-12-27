@@ -302,11 +302,12 @@
   views.list = t => {
     const all = DB.rows[t.id] || [];
     const sf = statusField(t);
-    const q = (ui.search[t.id] || '').trim();
+    const qRaw = ui.search[t.id] || '';
+    const q = qRaw.trim();
     const fv = ui.filter[t.id] || '';
     const mode = ui.mode[t.id] || (t.board && document.documentElement.dataset.theme === 'bold-dark' && window.innerWidth >= 700 ? 'board' : 'list');
     let rows = all;
-    if (q) rows = rows.filter(r => t.fields.some(f => String(display(t, f, r[f.id]) || '').includes(q)));
+    if (q) { const words = q.split(/\s+/); rows = rows.filter(r => { const hay = t.fields.map(f => String(display(t, f, r[f.id]) || '')).join(' '); return hay.includes(q) || words.every(w => hay.includes(w)); }); }
     const counts = sf ? Object.fromEntries(optList(sf).map(o => [o.v, rows.filter(r => r[sf.id] === o.v).length])) : {};
     const listRows = fv ? rows.filter(r => r[sf.id] === fv) : rows;
     const sorted = sortRows(t, listRows);
@@ -314,7 +315,7 @@
       ? `<div class="board">${optList(sf).map(o => { const col = sortRows(t, rows.filter(r => r[sf.id] === o.v)); return `<div class="col"><div class="col__head"><span class="dot" style="--c:var(--c-${o.color || 'gray'})"></span>${esc(o.v)}<em>${col.length}</em></div>${col.length ? col.map(r => itemHtml(t, r, true)).join('') : '<div class="empty">ריק</div>'}</div>`; }).join('')}</div>`
       : `<div class="list">${sorted.length ? sorted.map(r => itemHtml(t, r)).join('') : emptyHtml(t, all.length > 0)}</div>`;
     return `${topHtml(t.label, `${all.length} ${all.length === 1 ? t.item : t.label}`)}
-      <div class="search">${icon('search')}<input type="search" data-search="${t.id}" value="${esc(q)}" placeholder="חיפוש ב${esc(t.label)}" aria-label="חיפוש"></div>
+      <div class="search">${icon('search')}<input type="search" data-search="${t.id}" value="${esc(qRaw)}" placeholder="חיפוש ב${esc(t.label)}" aria-label="חיפוש"></div>
       ${sf && mode !== 'board' ? `<div class="chips"><button class="chip-btn ${fv ? '' : 'on'}" data-filter="${t.id}" data-v="">הכל <em>${rows.length}</em></button>${optList(sf).map(o => `<button class="chip-btn ${fv === o.v ? 'on' : ''}" data-filter="${t.id}" data-v="${esc(o.v)}"><span class="dot" style="--c:var(--c-${o.color || 'gray'})"></span>${esc(o.v)} <em>${counts[o.v]}</em></button>`).join('')}</div>` : ''}
       ${t.board && sf ? `<div class="toolbar"><small>${listRows.length} מוצגים</small><div class="seg-view"><button class="${mode === 'list' ? 'on' : ''}" data-mode="${t.id}" data-v="list">${icon('rows')}רשימה</button><button class="${mode === 'board' ? 'on' : ''}" data-mode="${t.id}" data-v="board">${icon('board')}לוח</button></div></div>` : ''}
       ${body}
