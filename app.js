@@ -59,6 +59,18 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const digits = s => String(s || '').replace(/\D/g, '');
   const intl = s => { let d = digits(s); if (d.startsWith('972')) return d; if (d.startsWith('0')) d = d.slice(1); return '972' + d; };
+  // כמה טלפונים בשדה אחד: "050-1111111 (אבא); 052-2222222"
+  const parsePhones = s => String(s || '').split(/[;\n]+/).map(p => p.trim()).filter(Boolean).map(p => {
+    const m = p.match(/^(\+?\d[\d\- ]*?)\s*(?:\((.*)\))?$/);
+    return m ? { n: m[1], label: m[2] || '' } : { n: p, label: '' };
+  });
+  const joinPhones = list => list.map(p => { const n = p.n.trim().replace(/;/g, ''), l = p.label.trim().replace(/[();]/g, ''); return l ? `${n} (${l})`.trim() : n; }).filter(Boolean).join('; ');
+  const needsPhoneList = s => { const l = parsePhones(s); return l.length > 1 || Boolean(l[0] && l[0].label); };
+  const phoneListHtml = s => `<div class="ph-list">${parsePhones(s).map(p => `<div class="ph-item"><div class="ph-item__txt"><b class="ltr">${esc(p.n)}</b>${p.label ? `<small>${esc(p.label)}</small>` : ''}</div><a class="chip-btn" href="tel:+${intl(p.n)}">חיוג</a><a class="chip-btn" href="https://wa.me/${intl(p.n)}" target="_blank" rel="noopener">וואטסאפ</a></div>`).join('')}</div>`;
+  const phoneRowHtml = (p, i, id) => `<div class="ph-row"><input ${i === 0 ? `id="${id}"` : ''} data-ph="n" type="tel" inputmode="tel" dir="ltr" value="${esc(p.n)}" placeholder="050-0000000" aria-label="מספר טלפון"><input data-ph="l" type="text" value="${esc(p.label)}" placeholder="הערה (אבא, באין מענה)" aria-label="הערה לטלפון"><button type="button" class="chip-btn" data-ph-del aria-label="הסרת הטלפון">✕</button></div>`;
+  function syncPhones(box) {
+    box.querySelector('input[type="hidden"]').value = joinPhones([...box.querySelectorAll('.ph-row')].map(row => ({ n: row.querySelector('[data-ph="n"]').value, label: row.querySelector('[data-ph="l"]').value })));
+  }
   const money = n => (n === '' || n == null || isNaN(+n)) ? '' : new Intl.NumberFormat('he-IL', { style: 'currency', currency: 'ILS', maximumFractionDigits: 0 }).format(+n);
   const dayStart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const dayDiff = iso => Math.round((dayStart(iso) - dayStart(new Date())) / 864e5);
@@ -352,14 +364,16 @@
     const sf = statusField(t);
     const phones = t.fields.filter(f => f.type === 'phone' && r[f.id]);
     const relPhones = t.fields.filter(f => f.type === 'relation' && r[f.id]).flatMap(f => { const rt = T(f.table); const rr = (DB.rows[f.table] || []).find(x => x.id === r[f.id]); return rr ? rt.fields.filter(x => x.type === 'phone' && rr[x.id]).map(x => rr[x.id]) : []; });
-    const phone = phones[0] ? r[phones[0].id] : relPhones[0];
+    const phoneRaw = phones[0] ? r[phones[0].id] : relPhones[0];
+    const phone = parsePhones(phoneRaw)[0]?.n;
+    const phoneList = needsPhoneList(phoneRaw) ? phoneListHtml(phoneRaw) : '';
     const email = t.fields.find(f => f.type === 'email' && r[f.id]);
     const actions = [];
     if (phone) { actions.push(`<a class="action" href="tel:+${intl(phone)}">${icon('phone')}חיוג</a>`); actions.push(`<a class="action action--wa" href="https://wa.me/${intl(phone)}" target="_blank" rel="noopener">${icon('chat')}וואטסאפ</a>`); }
     if (r.address) actions.push(`<a class="action" href="https://waze.com/ul?q=${encodeURIComponent(r.address + ' ' + (r.city || ''))}&navigate=yes" target="_blank" rel="noopener">${icon('map')}Waze</a>`);
     if (email) actions.push(`<a class="action" href="mailto:${esc(r[email.id])}">${icon('mail')}מייל</a>`);
     actions.push(`<a class="action" href="#/t/${t.id}/${esc(r.id)}/edit">${icon('edit')}עריכה</a>`);
-    const shown = t.fields.filter(f => f.id !== t.title && f.id !== (sf && sf.id) && r[f.id] !== '' && r[f.id] != null);
+    const shown = t.fields.filter(f => f.id !== t.title && f.id !== (sf && sf.id) && r[f.id] !== '' && r[f.id] != null && !(phoneList && phones[0] && f.id === phones[0].id));
     // זיכרון בניינים: קוד כניסה והערה של אותה כתובת (סדר המילים לא משנה)
     const bk = (a, c) => String(a || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim().split(' ').filter(w => !['שדרות', 'שדרת', 'שד', 'רחוב', 'רח'].includes(w)).sort().join(' ') + '|' + String(c || '').replace(/["'׳״.,]/g, '').replace(/\s+/g, ' ').trim();
     const bld = t.id === 'deliveries' ? (DB.rows.buildings || []).find(b => bk(b.address, b.city) === bk(r.address, r.city)) : null;
@@ -371,7 +385,7 @@
         ${t.subtitle && r[t.subtitle] ? `<p>${esc(display(t, F(t, t.subtitle), r[t.subtitle]))}</p>` : ''}
         ${sf ? `<div class="statuses">${optList(sf).map(o => `<button style="--c:var(--c-${o.color || 'gray'})" class="${r[sf.id] === o.v ? 'on' : ''}" data-set-status="${esc(o.v)}" data-t="${t.id}" data-id="${esc(r.id)}">${esc(o.v)}</button>`).join('')}</div>` : ''}
       </section>
-      <div class="actions">${actions.join('')}</div>
+      <div class="actions">${actions.join('')}</div>${phoneList}
       ${bldHtml}
       ${shown.length ? `<dl class="card fields">${shown.map(f => `<div><dt>${esc(f.label)}</dt><dd class="${f.type === 'longtext' ? 'long' : ''}">${f.type === 'photo' ? `<img src="${esc(r[f.id])}" alt="">` : f.type === 'phone' || f.type === 'email' || f.type === 'money' ? `<span class="ltr">${esc(display(t, f, r[f.id]))}</span>` : esc(display(t, f, r[f.id]))}</dd></div>`).join('')}</dl>` : ''}
       ${related.map(({ ot, f }) => { const rows = sortRows(ot, (DB.rows[ot.id] || []).filter(x => x[f.id] === r.id)); return `<section class="section"><div class="section__head"><h2>${esc(ot.label)} (${rows.length})</h2><a href="#/t/${ot.id}/new?${f.id}=${encodeURIComponent(r.id)}">+ ${esc(ot.item)}</a></div><div class="list">${rows.length ? rows.map(x => itemHtml(ot, x)).join('') : `<div class="empty">עוד אין ${esc(ot.label)} ל${esc(t.item)} הזה</div>`}</div></section>`; }).join('')}
@@ -402,7 +416,7 @@
     const wrap = (inner, labelFor = true) => `<div class="f" data-f="${f.id}">${labelFor ? `<label for="${id}">${esc(f.label)}${req}</label>` : `<span>${esc(f.label)}${req}</span>`}${inner}<span class="err" hidden></span></div>`;
     switch (f.type) {
       case 'longtext': return wrap(`<textarea id="${id}" name="${f.id}" rows="3">${esc(val)}</textarea>`);
-      case 'phone': return wrap(`<input id="${id}" name="${f.id}" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" value="${esc(val)}" placeholder="050-0000000">`);
+      case 'phone': { const list = parsePhones(val); if (!list.length) list.push({ n: '', label: '' }); return wrap(`<div class="ph-edit" data-phones><input type="hidden" name="${f.id}" value="${esc(val)}">${list.map((p, i) => phoneRowHtml(p, i, id)).join('')}<button type="button" class="chip-btn" data-ph-add>+ עוד טלפון</button></div>`); }
       case 'email': return wrap(`<input id="${id}" name="${f.id}" type="email" inputmode="email" dir="ltr" value="${esc(val)}">`);
       case 'number': return wrap(`<input id="${id}" name="${f.id}" type="text" inputmode="decimal" dir="ltr" value="${esc(val)}">`);
       case 'money': return wrap(`<div class="money-in"><input id="${id}" name="${f.id}" type="text" inputmode="decimal" dir="ltr" value="${esc(val)}"><b>₪</b></div>`);
@@ -453,7 +467,7 @@
   // מסך מיוחד: LazyApp.view('report', (params, h) => h.top('דוח') + '<div class="card set">...</div>')
   // ובקובץ המבנה: extraNav: [{ view: 'report', label: 'דוח', icon: 'chart' }]
   const customViews = {};
-  const helpers = {
+  const helpers = { parsePhones, needsPhoneList, phoneListHtml,
     get rows() { return DB.rows; },
     get settings() { return DB.settings; },
     table: T, field: F, display, money, relDay, esc, icon, itemHtml,
@@ -506,6 +520,8 @@
 
   // ---------- אירועים ----------
   root.addEventListener('input', e => {
+    const ph = e.target.closest('[data-phones]');
+    if (ph) syncPhones(ph);
     const s = e.target.closest('[data-search]');
     if (s) {
       ui.search[s.dataset.search] = s.value;
@@ -520,6 +536,18 @@
     const el = e.target.closest('button, a');
     if (!el) return;
     const d = el.dataset;
+    if (d.phAdd !== undefined) {
+      el.insertAdjacentHTML('beforebegin', phoneRowHtml({ n: '', label: '' }, 1, ''));
+      el.previousElementSibling.querySelector('input').focus();
+      return;
+    }
+    if (d.phDel !== undefined) {
+      const box = el.closest('[data-phones]');
+      if (box.querySelectorAll('.ph-row').length > 1) el.closest('.ph-row').remove();
+      else el.closest('.ph-row').querySelectorAll('input').forEach(i => { i.value = ''; });
+      syncPhones(box);
+      return;
+    }
     if (d.filter !== undefined) { ui.filter[d.filter] = d.v; render(); return; }
     if (d.mode) { ui.mode[d.mode] = d.v; render(); return; }
     if (d.setStatus) {
@@ -586,7 +614,7 @@
       if (f.type === 'datetime' && v) v = new Date(v).toISOString();
       let bad = '';
       if (f.required && (v === '' || v == null)) bad = 'שדה חובה';
-      else if (f.type === 'phone' && v && digits(v).length < 9) bad = 'מספר טלפון לא תקין';
+      else if (f.type === 'phone' && v && parsePhones(v).some(p => digits(p.n).length < 9)) bad = 'מספר טלפון לא תקין';
       else if (f.type === 'email' && v && !/^\S+@\S+\.\S+$/.test(v)) bad = 'כתובת מייל לא תקינה';
       if (box) { box.classList.toggle('bad', Boolean(bad)); if (err) { err.hidden = !bad; err.textContent = bad; } }
       if (bad && !firstBad) firstBad = box;

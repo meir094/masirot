@@ -32,7 +32,7 @@
   // "שדרות בן צבי" ו"בן צבי" הם אותו רחוב, לכן מילות סוג הרחוב לא נספרות
   const STREET_WORDS = ['שדרות', 'שדרת', 'שד', 'רחוב', 'רח'];
   const bKey = (address, city) => norm(address).split(' ').filter(w => !STREET_WORDS.includes(w)).sort().join(' ') + '|' + norm(city);
-  const phoneOk = p => /^0(5\d|7\d|[2-4689])\d{7}$/.test(digits(p));
+  const phoneOk = p => h().parsePhones(p).every(x => /^0(5\d|7\d|[2-4689])\d{7}$/.test(digits(x.n)));
   const fmtPhone = p => { const d = digits(p); return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3)}` : d.length === 9 ? `${d.slice(0, 2)}-${d.slice(2)}` : p; };
   const isDone = r => r.status === 'בוצע';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -193,6 +193,7 @@
     const c = coordsOf(r);
     const waze = c ? `https://waze.com/ul?ll=${c.lat},${c.lng}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(r.address + ' ' + r.city)}&navigate=yes`;
     const later = r.status === 'לחזור אחר כך';
+    const first = h().parsePhones(r.phone)[0]?.n;
     return `<div class="card mstop ${later ? 'mstop--later' : ''}" data-stop="${esc(r.id)}">
       <div class="mstop__head"><span class="mpin mpin--lg ${later ? 'mpin--later' : ''}">${i + 1}</span>
         <div class="mstop__main"><b>${esc(r.address)}${r.apt ? ' · דירה ' + esc(r.apt) : ''}</b><small>${esc(r.city)}${r.name ? ' · ' + esc(r.name) : ''}${later ? ' · לחזור אחר כך' : ''}</small></div>
@@ -201,10 +202,11 @@
       ${r.notes ? `<div class="mnote mnote--soft">${esc(r.notes)}</div>` : ''}
       ${!c ? `<div class="mnote mnote--warn">המיקום עוד לא נמצא. לחצו "סדר מסלול" או "תקן מיקום".</div>` : ''}
       <div class="mact">
-        ${r.phone ? `<a class="action" href="tel:+${intl(r.phone)}">${h().icon('phone')}חיוג<small class="ltr">${esc(fmtPhone(r.phone))}</small></a>
-        <a class="action action--wa" href="https://wa.me/${intl(r.phone)}" target="_blank" rel="noopener">${h().icon('chat')}וואטסאפ</a>` : ''}
+        ${first ? `<a class="action" href="tel:+${intl(first)}">${h().icon('phone')}חיוג<small class="ltr">${esc(fmtPhone(first))}</small></a>
+        <a class="action action--wa" href="https://wa.me/${intl(first)}" target="_blank" rel="noopener">${h().icon('chat')}וואטסאפ</a>` : ''}
         <a class="action" href="${waze}" target="_blank" rel="noopener">${h().icon('map')}Waze</a>
       </div>
+      ${h().needsPhoneList(r.phone) ? h().phoneListHtml(r.phone) : ''}
       <div class="btn-row mrow">
         <button class="btn btn--primary" data-m="done" data-id="${esc(r.id)}">${h().icon('check')}בוצע</button>
         <button class="btn btn--ghost" data-m="${later ? 'todo' : 'later'}" data-id="${esc(r.id)}">${later ? 'להחזיר ללביצוע' : 'לחזור אחר כך'}</button>
