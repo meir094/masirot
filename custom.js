@@ -119,6 +119,138 @@
     return path.filter(i => i >= 1 && i <= stops.length).map(i => stops[i - 1].id);
   }
 
+  // ---------- כבישים אמיתיים (OSRM של OpenStreetMap, חינם): מכבד כבישים חד סטריים ----------
+  // נשלחות לשירות רק נקודות במפה, בלי שמות ובלי טלפונים
+  const OSRM = 'https://routing.openstreetmap.de/routed-car';
+  const ll = p => `${(+p.lng).toFixed(6)},${(+p.lat).toFixed(6)}`;
+  let lastRoad = 0;
+  const roadCache = new Map();
+  async function osrm(path) {
+    const wait = lastRoad + 1100 - Date.now();
+    lastRoad = Math.max(Date.now(), lastRoad + 1100);
+    if (wait > 0) await sleep(wait);
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const j = await (await fetch(OSRM + path, { signal: ctl.signal })).json();
+      if (j.code !== 'Ok') throw new Error(j.code);
+      return j;
+    } finally { clearTimeout(t); }
+  }
+
+  // הקו על הכביש דרך כל הנקודות לפי הסדר
+  function roadRoute(points) {
+    const key = points.map(ll).join(';');
+    if (!roadCache.has(key)) {
+      const p = osrm(`/route/v1/driving/${key}?overview=full&geometries=geojson`).then(j => ({
+        line: j.routes[0].geometry.coordinates.map(([x, y]) => [y, x]),
+        km: j.routes[0].distance / 1000, min: j.routes[0].duration / 60,
+      }));
+      p.catch(() => roadCache.delete(key));
+      roadCache.set(key, p);
+    }
+    return roadCache.get(key);
+  }
+
+  // זמן נסיעה מכל נקודה לכל נקודה. השירות מקבל עד 100 נקודות בבקשה, לכן מחלקים לחבילות
+  async function roadTimes(points) {
+    const n = points.length, m = points.map(() => new Array(n).fill(Infinity));
+    const chunks = [];
+    for (let i = 0; i < n; i += 50) chunks.push([...Array(Math.min(50, n - i)).keys()].map(k => i + k));
+    const pairs = [];
+    chunks.forEach((a, i) => chunks.slice(i + 1).forEach(b => pairs.push([...a, ...b])));
+    if (!pairs.length) pairs.push(chunks[0]);
+    for (const ids of pairs) {
+      const j = await osrm(`/table/v1/driving/${ids.map(i => ll(points[i])).join(';')}`);
+      j.durations.forEach((row, x) => row.forEach((v, y) => { m[ids[x]][ids[y]] = v == null ? 1e7 : v; }));
+    }
+    return m;
+  }
+
+  // סדר לפי זמן נסיעה. הזמן הלוך שונה מהזמן חזור (חד סטרי), לכן כל שינוי נבדק לפי כיוון הנסיעה
+  function orderByTimes(m, stops, hasEnd) {
+    const n = stops.length, end = hasEnd ? n + 1 : -1;
+    const cost = p => { let s = 0, prev = 0; for (const i of p) { s += m[prev][i]; prev = i; } return hasEnd ? s + m[prev][end] : s; };
+    const left = new Set([...Array(n).keys()].map(i => i + 1));
+    let path = [], last = 0;
+    while (left.size) {
+      let best = -1;
+      for (const i of left) if (best < 0 || m[last][i] < m[last][best]) best = i;
+      left.delete(best); path.push(best); last = best;
+    }
+    let total = cost(path), improved = true;
+    const until = Date.now() + 4000;
+    const attempt = p => { const c = cost(p); if (c < total - 0.5) { path = p; total = c; improved = true; } };
+    while (improved && Date.now() < until) {
+      improved = false;
+      for (let len = 1; len <= 3; len++) for (let i = 0; i + len <= n; i++) {
+        const seg = path.slice(i, i + len), rest = [...path.slice(0, i), ...path.slice(i + len)];
+        const at = k => k < 0 ? 0 : k < rest.length ? rest[k] : end;
+        const gap = (a, b) => b < 0 ? 0 : m[a][b];
+        for (let k = 0; k <= rest.length; k++) {
+          if (k === i) continue;
+          const oldA = i ? path[i - 1] : 0, oldB = i + len < n ? path[i + len] : end;
+          const delta = gap(oldA, oldB) - m[oldA][seg[0]] - gap(seg[len - 1], oldB)
+            + m[at(k - 1)][seg[0]] + gap(seg[len - 1], at(k)) - gap(at(k - 1), at(k));
+          if (delta < -0.5) { attempt([...rest.slice(0, k), ...seg, ...rest.slice(k)]); break; }
+        }
+        if (Date.now() > until) break;
+      }
+      for (let i = 0; i < n - 1 && Date.now() < until; i++) {
+        const before = i ? path[i - 1] : 0;
+        let fwd = 0, back = 0;
+        for (let j = i + 1; j < n; j++) {
+          fwd += m[path[j - 1]][path[j]]; back += m[path[j]][path[j - 1]];
+          const after = j + 1 < n ? path[j + 1] : end;
+          const delta = m[before][path[j]] + back - m[before][path[i]] - fwd + (after < 0 ? 0 : m[path[i]][after] - m[path[j]][after]);
+          if (delta < -0.5) { attempt([...path.slice(0, i), ...path.slice(i, j + 1).reverse(), ...path.slice(j + 1)]); break; }
+        }
+      }
+    }
+    return path.map(i => stops[i - 1].id);
+  }
+
+  // חצים לאורך הקו שמראים את כיוון הנסיעה
+  function drawArrows(line, group) {
+    group.clearLayers();
+    if (!map) return;
+    const view = map.getBounds().pad(0.1);
+    let run = 40;
+    for (let i = 1; i < line.length && group.getLayers().length < 250; i++) {
+      const a = map.latLngToLayerPoint(line[i - 1]), b = map.latLngToLayerPoint(line[i]);
+      const len = a.distanceTo(b);
+      if (!len) continue;
+      const deg = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      while (run + len >= 80) {
+        const t = (80 - run) / len;
+        const at = map.layerPointToLatLng(window.L.point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+        if (view.contains(at)) window.L.marker(at, { interactive: false, zIndexOffset: -500, icon: window.L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8], html: `<svg width="16" height="16" viewBox="0 0 16 16" style="transform:rotate(${deg}deg);display:block"><circle cx="8" cy="8" r="7.5" fill="#1d4ed8"/><path d="M6 4l5 4-5 4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>` }) }).addTo(group);
+        run -= 80;
+        if (run + len < 80) break;
+      }
+      run += len;
+    }
+  }
+
+  async function drawRoad(points) {
+    const at = layer, forMap = map;
+    const info = text => { const el = document.getElementById('mroad'); if (el) el.textContent = text; };
+    const straight = () => window.L.polyline(points.map(p => [p.lat, p.lng]), { color: '#6b7280', weight: 3, dashArray: '6 8' }).addTo(at);
+    info('מחשב קו לפי הכבישים...');
+    try {
+      const r = await roadRoute(points);
+      if (layer !== at || map !== forMap) return;
+      window.L.polyline(r.line, { color: '#1d4ed8', weight: 5, opacity: .8 }).addTo(at);
+      const arrows = window.L.layerGroup().addTo(at);
+      drawArrows(r.line, arrows);
+      forMap.on('moveend', () => { if (map === forMap) drawArrows(r.line, arrows); });
+      info(`${r.km.toFixed(1)} ק״מ · בערך ${Math.round(r.min)} דקות נסיעה (בלי פקקים ועצירות)`);
+    } catch {
+      if (layer !== at || map !== forMap) return;
+      straight();
+      info('אין כרגע קו לפי הכבישים. הקו המקווקו ישר, ולא לפי הסדרי התנועה.');
+    }
+  }
+
   // ---------- סדר התצוגה ----------
   function pending() {
     const list = deliveries().filter(r => !isDone(r) && r.status !== 'לא נמסר');
@@ -175,7 +307,7 @@
       if (state.start && state.start.lat) line.push([state.start.lat, state.start.lng]);
       manualSel.forEach(id => { const r = deliveries().find(x => x.id === id), c = r && coordsOf(r); if (c) line.push([c.lat, c.lng]); });
     }
-    if (line.length > 1) window.L.polyline(line, { color: '#FFB800', weight: 4, opacity: .85 }).addTo(layer);
+    const road = line.map(([lat, lng]) => ({ lat, lng }));
     if (fixing) {
       const r = deliveries().find(x => x.id === fixing);
       const c = r && coordsOf(r);
@@ -184,6 +316,7 @@
       map.setView(at, 18, { animate: false });
     } else if (manual && manualView) map.setView(manualView.c, manualView.z, { animate: false });
     else if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16, animate: false });
+    if (road.length > 1) drawRoad(road); // אחרי שהמפה ממוקמת, כדי שהחצים יחושבו נכון
   }
 
   // ---------- מסך המסלול ----------
@@ -250,6 +383,7 @@
       ${manual ? `<div class="card mfix"><b>סידור ידני: לוחצים על הנקודות במפה לפי הסדר</b>${manualLast && deliveries().find(x => x.id === manualLast) ? (() => { const L = deliveries().find(x => x.id === manualLast), k = manualSel.indexOf(manualLast); return `<div class="mnote"><b>${k >= 0 ? k + 1 + '. ' : 'בוטל: '}${esc(L.address)}${L.apt ? ' · דירה ' + esc(L.apt) : ''}</b><span>${esc(L.city || '')}${L.name ? ' · ' + esc(L.name) : ''}</span></div>`; })() : ''}<small>נבחרו ${manualSel.length} מתוך ${todo.length}. לחיצה על נקודה שכבר נבחרה מבטלת אותה. מה שלא נבחר יישאר בסוף לפי הסדר הקיים.</small>
         <div class="btn-row" style="margin:0"><button class="btn btn--primary" data-m="man-done">סיום ושמירת הסדר</button><button class="btn btn--ghost" data-m="man-reset">איפוס</button><button class="btn btn--ghost" data-m="man-cancel">ביטול</button></div></div>` : ''}
       <div id="mmap" class="${manual ? 'mmap--big' : ''}"></div>
+      <small class="muted" id="mroad"></small>
       <details class="card set"><summary><b>נקודת התחלה וסיום</b></summary>
         ${placeCard('start', 'התחלה')}${placeCard('end', 'סיום (אפשר להשאיר ריק)')}
       </details>
@@ -319,13 +453,23 @@
       const g = await geocodeAddr(r.address, r.city);
       if (g) await h().save('deliveries', { ...r, lat: g.lat, lng: g.lng });
     }
-    busy = '';
     const pts = pending().map(r => ({ r, c: coordsOf(r) })).filter(x => x.c).map(x => ({ id: x.r.id, ...x.c }));
-    const order = planOrder(state.start, pts, state.end && state.end.lat ? state.end : null);
+    const end = state.end && state.end.lat ? state.end : null;
+    let order, byRoad = false;
+    if (pts.length) {
+      busy = 'מחשב זמני נסיעה...'; h().render();
+      try {
+        const times = await roadTimes([state.start, ...pts, ...(end ? [end] : [])]);
+        order = orderByTimes(times, pts, !!end); byRoad = true;
+      } catch { /* אין חיבור לשירות: סדר לפי מרחק אווירי */ }
+    }
+    if (!order) order = planOrder(state.start, pts, end);
+    busy = '';
     state.order = order;
     saveState(); h().render();
     const missing = pending().length - pts.length;
-    h().toast(missing ? `סודר. ${missing} כתובות בלי מיקום, אפשר לתקן ידנית.` : 'המסלול סודר');
+    const how = byRoad || !pts.length ? 'המסלול סודר לפי זמן נסיעה' : 'סודר לפי מרחק ישר בלבד, שירות הכבישים לא ענה';
+    h().toast(missing ? `${how}. ${missing} כתובות בלי מיקום.` : how);
   }
 
   async function setStatus(id, status) {
