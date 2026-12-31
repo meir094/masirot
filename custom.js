@@ -388,6 +388,7 @@
         ${placeCard('start', 'התחלה')}${placeCard('end', 'סיום (אפשר להשאיר ריק)')}
       </details>
       ${manual ? '' : `<div class="btn-row mplan"><button class="btn btn--primary" data-m="plan" ${busy ? 'disabled' : ''}>${h().icon('map')}${busy || 'סדר אוטומטי'}</button><button class="btn btn--ghost" data-m="man-start">${h().icon('map')}סדר ידני במפה</button><a class="btn btn--ghost" href="#/x/photos">צילומי בניינים</a></div>`}
+      ${!manual && todo.length ? '<div class="btn-row"><button class="btn btn--ghost" data-m="copy-route">העתק מסלול</button></div>' : ''}
       ${todo.length ? todo.map(stopCard).join('') + `<div class="btn-row"><button class="btn btn--ghost" data-m="endday">סיים יום (${todo.length} שנשארו יסומנו "לא נמסר")</button></div>` : `<div class="empty"><b>אין כתובות לביצוע</b>שלח לי צילום של הדפים, או הוסף ידנית בלשונית "קליטה".<div class="btn-row"><a class="btn btn--primary" href="#/x/import">קליטת כתובות</a></div></div>`}`}
       <div style="height:90px"></div>`;
   });
@@ -472,6 +473,18 @@
     h().toast(missing ? `${how}. ${missing} כתובות בלי מיקום.` : how);
   }
 
+  // רשימת הכתובות לפי הסדר, בלי שמות ובלי טלפונים
+  async function copyRoute() {
+    const text = pending().map((r, i) => `${i + 1}. ${r.address}${r.apt ? ' דירה ' + r.apt : ''}, ${r.city || ''}`).join('\n');
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {
+      const t = document.createElement('textarea');
+      t.value = text; document.body.append(t); t.select();
+      ok = document.execCommand('copy'); t.remove();
+    }
+    h().toast(ok ? 'המסלול הועתק. אפשר להדביק.' : 'לא הצלחתי להעתיק');
+  }
+
   async function setStatus(id, status) {
     const r = deliveries().find(x => x.id === id);
     if (!r) return;
@@ -554,6 +567,7 @@
     const a = el.dataset.m, id = el.dataset.id;
     try {
       if (a === 'tab') { state.tab = el.dataset.v; saveState(); h().render(); }
+      else if (a === 'copy-route') await copyRoute();
       else if (a === 'plan') await plan();
       else if (a === 'man-start') { manual = true; manualSel = []; manualView = null; manualLast = null; h().render(); document.getElementById('mmap')?.scrollIntoView({ block: 'start' }); }
       else if (a === 'man-reset') { manualSel = []; h().render(); }
